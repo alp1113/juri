@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../l10n/strings.dart';
 import '../shared/widgets.dart';
 import 'feed.dart';
+import 'lineup_pitch.dart';
 import 'match_rating.dart';
 
 /// Writing a take: pick a fixture, pick somebody who actually played, score
@@ -102,6 +103,7 @@ class TakePlayerPicker extends StatefulWidget {
 
 class _TakePlayerPickerState extends State<TakePlayerPicker> {
   String query = '';
+  String? teamId;
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
@@ -115,6 +117,13 @@ class _TakePlayerPickerState extends State<TakePlayerPicker> {
     }).toList();
     final clubs = [match.homeClubId, match.awayClubId];
     if (clubs.last == scope.user.clubId) clubs.insert(0, clubs.removeLast());
+    // A search looks through both teams, so it reads as a list of names.
+    final onPitch = match.lineup.isNotEmpty && query.trim().isEmpty;
+    final selected = teamId ?? clubs.first;
+    final placed = onPitch && match.lineupFor(selected).isNotEmpty;
+    // Starters already stand on the pitch; the list below is who came on.
+    bool listed(PlayerAppearance a) =>
+        !placed || a.role != AppearanceRole.starter;
     return Scaffold(
       appBar: AppBar(title: Text(Tr.t('pickPlayer'))),
       body: ListView(
@@ -138,10 +147,29 @@ class _TakePlayerPickerState extends State<TakePlayerPicker> {
               title: 'Oyuncu bulunamadı',
               body: 'Başka bir isim dene.',
             ),
-          for (final clubId in clubs) ...[
-            if (rateable.any((a) => a.clubId == clubId))
-              SectionHeading(repo.club(clubId).name),
-            for (final a in rateable.where((a) => a.clubId == clubId))
+          if (onPitch) ...[
+            const SizedBox(height: 16),
+            TeamSwitch(
+              home: repo.club(match.homeClubId),
+              away: repo.club(match.awayClubId),
+              selected: selected,
+              onSelect: (id) => setState(() => teamId = id),
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (placed)
+            LineupPitch(
+              match: match,
+              clubId: selected,
+              keyPrefix: 'takeFor',
+              onTap: (a) => openTakeComposer(context, a),
+            ),
+          for (final clubId in onPitch ? [selected] : clubs) ...[
+            if (rateable.any((a) => a.clubId == clubId && listed(a)))
+              SectionHeading(placed ? Tr.t('cameOn') : repo.club(clubId).name),
+            for (final a in rateable.where(
+              (a) => a.clubId == clubId && listed(a),
+            ))
               PlayerRow(
                 key: Key('takeFor-${a.id}'),
                 player: repo.player(a.playerId)!,

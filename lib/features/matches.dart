@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../data/remote_takes.dart';
 import '../l10n/strings.dart';
 import '../shared/widgets.dart';
+import 'lineup_pitch.dart';
 import 'match_rating.dart';
 import 'take.dart';
 import 'performance.dart';
@@ -257,7 +258,7 @@ class _MatchScreenState extends State<MatchScreen> {
                 _EventLine(event: e, match: match, home: home),
           ],
           SectionHeading(Tr.t('lineup')),
-          _TeamSwitch(
+          TeamSwitch(
             home: home,
             away: away,
             selected: selected,
@@ -269,7 +270,20 @@ class _MatchScreenState extends State<MatchScreen> {
               Tr.t('noLineup'),
               style: const TextStyle(color: JuriTheme.muted, fontSize: 12),
             ),
-          if (starters.isNotEmpty)
+          if (match.lineupFor(selected).isNotEmpty) ...[
+            Text(
+              Tr.t('startingXI'),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 10),
+            LineupPitch(
+              match: match,
+              clubId: selected,
+              keyPrefix: 'appearance',
+              onTap: (a) => openPerformance(context, a),
+            ),
+            const SizedBox(height: 14),
+          ] else if (starters.isNotEmpty)
             _Group(
               title: Tr.t('startingXI'),
               count: starters.length,
@@ -511,74 +525,6 @@ class _EventLine extends StatelessWidget {
   }
 }
 
-class _TeamSwitch extends StatelessWidget {
-  final Club home, away;
-  final String selected;
-  final ValueChanged<String> onSelect;
-  const _TeamSwitch({
-    required this.home,
-    required this.away,
-    required this.selected,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Expanded(child: _tab(context, home)),
-      const SizedBox(width: 10),
-      Expanded(child: _tab(context, away)),
-    ],
-  );
-
-  Widget _tab(BuildContext context, Club club) {
-    final active = club.id == selected;
-    final accent = JuriTheme.clubColor(club.id);
-    return Semantics(
-      button: true,
-      selected: active,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => onSelect(club.id),
-        child: AnimatedContainer(
-          duration: Duration(
-            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 180,
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(
-            color: active
-                ? accent.withValues(alpha: .13)
-                : JuriTheme.surface.withValues(alpha: .6),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: active ? accent : JuriTheme.line.withValues(alpha: .7),
-            ),
-          ),
-          child: Row(
-            children: [
-              // The tap here picks a side; the badge must not navigate away.
-              ClubBadge(club, size: 26, linked: false),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  club.shortName.isEmpty ? club.name : club.shortName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: active ? JuriTheme.ink : JuriTheme.muted,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _Group extends StatelessWidget {
   final String title;
   final int count;
@@ -661,9 +607,7 @@ class LineupRow extends StatelessWidget {
     final player = repo.player(appearance.playerId);
     if (player == null) return const SizedBox.shrink();
     final match = repo.match(appearance.matchId);
-    final own = scope.user.reviewFor(appearance.id);
-    final scores = repo.appearanceScores(appearance);
-    final score = scores.genel.published ? scores.genel.mean : own?.genelPuan;
+    final score = shownScore(scope, appearance);
     final goals = match?.goalsFor(player.id) ?? 0;
     final assists = match?.assistsFor(player.id) ?? 0;
     final cards = match == null
@@ -738,8 +682,6 @@ class LineupRow extends StatelessWidget {
               const SizedBox(width: 8),
               if (score != null)
                 ScoreChip(score)
-              else if (own != null)
-                ScoreChip(own.genelPuan)
               else
                 Text(
                   Tr.t('emptyScore'),

@@ -119,12 +119,51 @@ class PlayerSeasonStats {
   );
 }
 
+/// Where one starter lined up. Depth [x] runs from their own goal and [y]
+/// from their own left touchline to their right, both out of 100.
+class LineupSpot {
+  final String clubId, name;
+
+  /// Null when the source named a starter our player list does not hold.
+  final String? playerId;
+  final int? shirt;
+  final int x, y;
+  final bool subbedOff;
+  const LineupSpot({
+    required this.clubId,
+    required this.name,
+    required this.x,
+    required this.y,
+    this.playerId,
+    this.shirt,
+    this.subbedOff = false,
+  });
+  factory LineupSpot.fromJson(Map<String, dynamic> j) => LineupSpot(
+    clubId: '${j['clubId']}',
+    name: j['name'] as String,
+    playerId: j['playerId'] == null ? null : '${j['playerId']}',
+    shirt: j['shirt'] as int?,
+    x: j['x'] as int,
+    y: j['y'] as int,
+    subbedOff: j['subbedOff'] == true,
+  );
+
+  /// "Barış Alper Yılmaz" as "B. Yılmaz"; a single name stays whole.
+  String get shortName {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    return parts.length < 2 ? name : '${parts.first[0]}. ${parts.last}';
+  }
+}
+
 class Match {
   final String id, competition, season, homeClubId, awayClubId;
   final DateTime kickoff;
   final MatchStatus status;
   final int? homeGoals, awayGoals;
   final List<MatchEvent> events;
+
+  /// Both starting elevens, or only the sides the source placed in full.
+  final List<LineupSpot> lineup;
   final bool isDemo;
   const Match({
     required this.id,
@@ -137,6 +176,7 @@ class Match {
     this.homeGoals,
     this.awayGoals,
     this.events = const [],
+    this.lineup = const [],
     this.isDemo = true,
   });
   factory Match.fromJson(Map<String, dynamic> j) => Match(
@@ -153,6 +193,10 @@ class Match {
       for (final e in j['events'] as List? ?? [])
         MatchEvent.fromJson(e as Map<String, dynamic>),
     ],
+    lineup: [
+      for (final s in j['lineup'] as List? ?? [])
+        LineupSpot.fromJson(s as Map<String, dynamic>),
+    ],
     isDemo: j['isDemo'] != false,
   );
   bool get reviewsOpen => status == MatchStatus.finished;
@@ -165,6 +209,10 @@ class Match {
 
   String opponentOf(String clubId) =>
       clubId == homeClubId ? awayClubId : homeClubId;
+  List<LineupSpot> lineupFor(String clubId) => [
+    for (final spot in lineup)
+      if (spot.clubId == clubId) spot,
+  ];
   bool isHome(String clubId) => clubId == homeClubId;
   List<MatchEvent> eventsFor(String playerId) => [
     for (final event in events)

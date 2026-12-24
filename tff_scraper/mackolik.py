@@ -131,6 +131,25 @@ class MackolikClient:
             held.write_text(json.dumps(detail, ensure_ascii=False), encoding="utf-8")
         return detail
 
+    def settled_pitch(self, match_id: int, day: date, cache: Path) -> dict[str, Any]:
+        """Where each side's players stood, by Mackolik id, asked for once.
+
+        Only the drawing is decoration, so a page that cannot be read costs
+        that match its pitch and never the run."""
+        held = cache / f"{match_id}-pitch.json"
+        if held.exists():
+            return json.loads(held.read_text(encoding="utf-8"))
+        try:
+            home, away = parse_lineups(self.match_html(match_id))
+        except (RuntimeError, ValueError) as exc:
+            print(f"  no pitch positions for {match_id}: {exc}", flush=True)
+            return {}
+        pitch = {"h": home, "a": away}
+        if (date.today() - day).days >= 3 and home and away:
+            cache.mkdir(parents=True, exist_ok=True)
+            held.write_text(json.dumps(pitch, ensure_ascii=False), encoding="utf-8")
+        return pitch
+
     def _request(self, url: str, **kwargs: Any) -> requests.Response:
         last_error: Exception | None = None
         for attempt in range(1, self.retries + 1):
@@ -551,6 +570,54 @@ def appearances_from_detail(
     return appearances
 
 
+def lineup_from_pitch(
+    rows: list[Any],
+    pitch: list[dict[str, Any]],
+    *,
+    club_id: str,
+    is_home: bool,
+    resolve: Any,
+    raw_events: list[Any],
+) -> list[dict[str, Any]]:
+    """A starting eleven with shirt numbers and places on the pitch.
+
+    ``x`` is depth from the side's own goal and ``y`` runs from its own left
+    to its own right. The source draws the two sides facing each other, so the
+    visitors' ``y`` is turned round here. Unless all eleven are placed the side
+    gets nothing: a formation with a hole in it would be a wrong one.
+    """
+    placed = {str(p.get("id")): p for p in pitch if is_starter(p)}
+    subbed_off = {
+        str(row[5].get("d") or "")
+        for row in raw_events
+        if isinstance(row, list)
+        and len(row) > 5
+        and str(row[4]) == str(SUBSTITUTION)
+        and isinstance(row[5], dict)
+    }
+    lineup: list[dict[str, Any]] = []
+    for row in rows[:STARTING_XI]:
+        if not isinstance(row, list) or len(row) < 2:
+            return []
+        spot = placed.get(str(row[0]))
+        if spot is None:
+            return []
+        player = resolve(str(row[1]), club_id)
+        y = int(spot["y"])
+        lineup.append(
+            {
+                "clubId": club_id,
+                "playerId": str(player["id"]) if player else None,
+                "name": str(row[1]),
+                "shirt": int(spot["shirt"]) if spot.get("shirt") else None,
+                "x": int(spot["x"]),
+                "y": y if is_home else 100 - y,
+                "subbedOff": str(row[0]) in subbed_off,
+            }
+        )
+    return lineup if len(lineup) == STARTING_XI else []
+
+
 # The live table splits every column into a home and an away figure, in pairs:
 #   [teamId, ?, playedH, playedA, wonH, wonA, drawnH, drawnA, lostH, lostA,
 #    gfH, gfA, gaH, gaA, pointsH, pointsA, ?, ?, "", rank, rank]
@@ -743,6 +810,7 @@ def scrape_superlig_matches(
                 away_goals = None
 
             events: list[dict[str, Any]] = []
+            lineup: list[dict[str, Any]] = []
             if include_lineups and status != "upcoming":
                 detail = (
                     client.settled_match_detail(
@@ -758,7 +826,24 @@ def scrape_superlig_matches(
                 def resolve(name: str, club_id: str) -> dict[str, Any] | None:
                     return resolve_player(name, club_id, players)
 
+                pitch = (
+                    client.settled_pitch(
+                        mackolik_id, day, app_path.parent / "mackolik_cache"
+                    )
+                    if status == "finished"
+                    else {}
+                )
                 for side, side_club in (("h", home_id), ("a", away_id)):
+                    lineup.extend(
+                        lineup_from_pitch(
+                            detail.get(side) or [],
+                            pitch.get(side) or [],
+                            club_id=side_club,
+                            is_home=side == "h",
+                            resolve=resolve,
+                            raw_events=raw_events,
+                        )
+                    )
                     appearances.extend(
                         appearances_from_detail(
                             detail.get(side) or [],
@@ -791,6 +876,7 @@ def scrape_superlig_matches(
                     "awayGoals": away_goals,
                     "isDemo": False,
                     "events": events,
+                    "lineup": lineup,
                     "source": {
                         "provider": "mackolik",
                         "matchId": mackolik_id,

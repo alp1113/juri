@@ -241,6 +241,7 @@ abstract final class Tr {
     'ratingSaved': 'Değerlendirmen kaydedildi.',
     'startingXI': 'İlk 11',
     'cameOn': 'Oyuna girenler',
+    'subbedOff': 'Oyundan çıktı',
     'benchList': 'Kulübede',
     'benchListBody':
         'Kadroda yer aldı, oyuna girmedi. Puanlama yalnızca sahaya çıkanlara açıktır.',

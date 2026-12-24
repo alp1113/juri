@@ -4,8 +4,9 @@ import 'package:juri/data/match_models.dart';
 import 'package:juri/data/repository.dart';
 import 'package:juri/l10n/strings.dart';
 
-Match latestFinishedForClub(LocalFootballRepository repo, String clubId) =>
-    repo.matchesForClub(clubId).firstWhere((m) => m.status == MatchStatus.finished);
+Match latestFinishedForClub(LocalFootballRepository repo, String clubId) => repo
+    .matchesForClub(clubId)
+    .firstWhere((m) => m.status == MatchStatus.finished);
 
 Future<void> openSpotlightMatch(WidgetTester tester, Match match) async {
   final key = find.byKey(Key('homeMatch-${match.id}'));

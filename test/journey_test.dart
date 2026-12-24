@@ -19,6 +19,7 @@ import 'package:juri/features/performance.dart';
 import 'package:juri/features/players.dart';
 import 'package:juri/l10n/strings.dart';
 import 'package:juri/shared/widgets.dart';
+import 'helpers/season.dart';
 
 LocalFootballRepository realRepo() => LocalFootballRepository.fromJson(
   jsonDecode(File('data/app.json').readAsStringSync()),
@@ -198,7 +199,10 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final repo = realRepo();
+      final repo = LocalFootballRepository.fromJson(
+        jsonDecode(File('data/app.json').readAsStringSync()),
+        matchData: openingRounds(),
+      );
       final user = await onboarded(tester);
       // AppScope sits above the navigator in the real app, so pushed routes can
       // still read it. Mirror that here or the player page loses the scope.

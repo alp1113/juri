@@ -63,9 +63,7 @@ void main() {
         find.byKey(Key('appearance-${appearance.id}')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(Key('appearance-${appearance.id}')),
-      );
+      await tester.tap(find.byKey(Key('appearance-${appearance.id}')));
       await tester.pumpAndSettle();
       expect(find.byType(PerformanceScreen), findsOneWidget);
       await tester.scrollUntilVisible(
@@ -122,10 +120,7 @@ void main() {
       // what they have actually said.
       expect(find.text(player.name), findsNWidgets(2));
       expect(find.byKey(Key('top-player-${player.id}')), findsOneWidget);
-      expect(
-        find.byKey(Key('history-${appearance.id}')),
-        findsOneWidget,
-      );
+      expect(find.byKey(Key('history-${appearance.id}')), findsOneWidget);
       expect(find.text(Tr.t('topRatedPlayersMine')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

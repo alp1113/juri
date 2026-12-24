@@ -16,7 +16,8 @@ abstract final class MomentFinder {
   static const bigFour = {'3604', '3592', '3590', '3596'};
 
   /// The loudest few moments a single fixture may contribute. Without a cap a
-  /// seven-goal game would push everything else out of the round.
+  /// seven-goal game would push everything else out of the round. Red cards
+  /// are exempt: a match that sent off four players says so four times.
   static const perMatchLimit = 3;
 
   /// Every moment in the season, newest fixture first.
@@ -146,19 +147,26 @@ abstract final class MomentFinder {
     }
 
     out.sort((a, b) => b.weight.compareTo(a.weight));
-    return _oneEach(out).take(perMatchLimit).toList();
+    final loudest = _oneEach(out);
+    return [
+      for (var i = 0; i < loudest.length; i++)
+        if (i < perMatchLimit || loudest[i].kind == MomentKind.redCard)
+          loudest[i],
+    ];
   }
 
   /// One moment per player per fixture, and one of each match-level kind.
   ///
   /// A brace that was also somebody's first goal of the season is one story,
   /// not two, and printing both back to back reads like the feed is stuck.
-  /// The strongest claim wins; [out] is already sorted by weight.
+  /// The strongest claim wins; [out] is already sorted by weight. A red card
+  /// always stands: a hat-trick and a sending-off are two stories.
   static List<LeagueMoment> _oneEach(List<LeagueMoment> out) {
     final seen = <String>{};
     return [
       for (final moment in out)
-        if (seen.add(moment.playerId ?? '${moment.kind.name}|${moment.clubId}'))
+        if (moment.kind == MomentKind.redCard ||
+            seen.add(moment.playerId ?? '${moment.kind.name}|${moment.clubId}'))
           moment,
     ];
   }

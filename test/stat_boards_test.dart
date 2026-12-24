@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:juri/data/match_models.dart';
 import 'package:juri/data/repository.dart';
 import 'package:juri/data/stat_boards.dart';
+import 'helpers/season.dart';
 
 LocalFootballRepository loadLive() => LocalFootballRepository.fromJson(
   jsonDecode(File('data/app.json').readAsStringSync()),
@@ -84,6 +85,10 @@ void main() {
   });
 
   test('Ties share a rank instead of implying an order', () {
+    final repo = LocalFootballRepository.fromJson(
+      jsonDecode(File('data/app.json').readAsStringSync()),
+      matchData: openingRounds(),
+    );
     final board = repo.statBoard(StatBoards.assists);
     final top = board.rows.where((r) => r.value == board.rows.first.value);
     expect(top.length, greaterThan(1));

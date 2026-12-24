@@ -6,6 +6,7 @@ import 'package:juri/data/attributes.dart';
 import 'package:juri/data/match_models.dart';
 import 'package:juri/data/repository.dart';
 import 'package:juri/data/thresholds.dart';
+import 'helpers/season.dart';
 
 LocalFootballRepository loadRepo() => LocalFootballRepository.fromJson(
   jsonDecode(File('data/app.json').readAsStringSync()),
@@ -384,7 +385,7 @@ void main() {
   test('Ranking floor tracks how far the season has actually run', () {
     final live = LocalFootballRepository.fromJson(
       jsonDecode(File('data/app.json').readAsStringSync()),
-      matchData: jsonDecode(File('data/matches.json').readAsStringSync()),
+      matchData: openingRounds(),
     );
     // The floor always sits between the season-score floor and the
     // full-season rule, whichever thresholds the build was given.

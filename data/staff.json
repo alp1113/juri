@@ -1,16 +1,17 @@
 {
   "meta": {
     "season": "2026–2027",
-    "generated_at": "2026-09-15",
+    "generated_at": "2026-12-24",
     "notes": [
       "Presidents copied from TFF club records in app.json. Appointment dates unknown, so a term starts at the season rather than inventing a start day.",
       "Coaches from the Anadolu Ajansı 2026-27 season preview, with in-season changes applied. Trabzonspor: Fatih Tekke until the club's 1 Sep 2026 statement; Hüseyin Çimşir flagged interim from then. Gaziantep: Mirel Rădoi until the club's 1 Sep 2026 statement; Orhan Ak from the 4 Sep 2026 signing.",
       "A match is assigned the coach whose spell covers kickoff. A touchline ban does not move responsibility to an assistant — that takes an explicit override.",
+      "In-season changes to 24 Dec 2026 from the tr.wikipedia season table, cross-checked against Haber Kenti (17 Dec) and Yeni Asır (18 Dec): the same 12 departures at 9 clubs. Interims (Çimşir, Kuyt) from en.wikipedia and Haber Kenti. No source names who led Çorum FK on 20 Dec 2026, after Burak Yılmaz left on the 16th, so that match carries no coach for them.",
       "Staff portraits: coaches from Transfermarkt trainer search, presidents from Wikidata P18 only. A Wikipedia lead image is not a portrait. Missing stays missing."
     ],
-    "coach_count": 20,
+    "coach_count": 29,
     "president_count": 18,
-    "spell_count": 20,
+    "spell_count": 31,
     "term_count": 18
   },
   "coaches": [
@@ -153,6 +154,51 @@
       "nationality": "Türkiye",
       "photo_url": "https://img.a.transfermarkt.technology/portrait/big/41916-1729152468.jpg?lm=4711",
       "photo_file": "photos/c-ilhan-palut.jpg"
+    },
+    {
+      "id": "c-thomas-reis",
+      "display_name": "Thomas Reis",
+      "nationality": "Almanya"
+    },
+    {
+      "id": "c-mustafa-dalci",
+      "display_name": "Mustafa Dalcı",
+      "nationality": "Türkiye"
+    },
+    {
+      "id": "c-burak-yilmaz",
+      "display_name": "Burak Yılmaz",
+      "nationality": "Türkiye"
+    },
+    {
+      "id": "c-bernd-storck",
+      "display_name": "Bernd Storck",
+      "nationality": "Almanya"
+    },
+    {
+      "id": "c-nenad-bjelica",
+      "display_name": "Nenad Bjelica",
+      "nationality": "Hırvatistan"
+    },
+    {
+      "id": "c-dirk-kuyt",
+      "display_name": "Dirk Kuyt",
+      "nationality": "Hollanda"
+    },
+    {
+      "id": "c-alfred-schreuder",
+      "display_name": "Alfred Schreuder",
+      "nationality": "Hollanda"
+    },
+    {
+      "id": "c-volkan-demirel",
+      "display_name": "Volkan Demirel",
+      "nationality": "Türkiye"
+    },
+    {
+      "id": "c-cagdas-atan",
+      "display_name": "Çağdaş Atan",
+      "nationality": "Türkiye"
     }
   ],
   "presidents": [
@@ -272,7 +318,7 @@
       "coach_id": "c-metin-diyadin",
       "club_id": "3606",
       "start": "2026-07-01T00:00:00+03:00",
-      "end": null,
+      "end": "2026-10-06T23:59:59+03:00",
       "interim": false
     },
     {
@@ -280,7 +326,7 @@
       "coach_id": "c-ismail-kartal",
       "club_id": "3592",
       "start": "2026-07-01T00:00:00+03:00",
-      "end": null,
+      "end": "2026-10-27T23:59:59+03:00",
       "interim": false
     },
     {
@@ -312,7 +358,7 @@
       "coach_id": "c-emre-belozoglu",
       "club_id": "39",
       "start": "2026-07-01T00:00:00+03:00",
-      "end": null,
+      "end": "2026-11-03T00:00:00+03:00",
       "interim": false
     },
     {
@@ -328,7 +374,7 @@
       "coach_id": "c-thorsten-fink",
       "club_id": "3597",
       "start": "2026-07-01T00:00:00+03:00",
-      "end": null,
+      "end": "2026-10-12T23:59:59+03:00",
       "interim": false
     },
     {
@@ -344,7 +390,7 @@
       "coach_id": "c-joao-pereira",
       "club_id": "51",
       "start": "2026-07-01T00:00:00+03:00",
-      "end": null,
+      "end": "2026-11-10T00:00:00+03:00",
       "interim": false
     },
     {
@@ -360,7 +406,7 @@
       "coach_id": "c-orhan-ak",
       "club_id": "3672",
       "start": "2026-09-04T17:54:00+03:00",
-      "end": null,
+      "end": "2026-11-07T23:59:59+03:00",
       "interim": false
     },
     {
@@ -376,7 +422,7 @@
       "coach_id": "c-ozhan-pulat",
       "club_id": "3610",
       "start": "2026-07-01T00:00:00+03:00",
-      "end": null,
+      "end": "2026-09-20T23:59:59+03:00",
       "interim": false
     },
     {
@@ -392,7 +438,7 @@
       "coach_id": "c-ugur-ucar",
       "club_id": "3199",
       "start": "2026-07-01T00:00:00+03:00",
-      "end": null,
+      "end": "2026-09-24T23:59:59+03:00",
       "interim": false
     },
     {
@@ -408,8 +454,96 @@
       "coach_id": "c-huseyin-cimsir",
       "club_id": "3596",
       "start": "2026-09-01T17:21:00+03:00",
-      "end": null,
+      "end": "2026-09-17T00:00:00+03:00",
       "interim": true
+    },
+    {
+      "id": "cs-3596-c-thomas-reis",
+      "coach_id": "c-thomas-reis",
+      "club_id": "3596",
+      "start": "2026-09-17T00:00:00+03:00",
+      "end": null,
+      "interim": false
+    },
+    {
+      "id": "cs-3610-c-mustafa-dalci",
+      "coach_id": "c-mustafa-dalci",
+      "club_id": "3610",
+      "start": "2026-09-29T00:00:00+03:00",
+      "end": null,
+      "interim": false
+    },
+    {
+      "id": "cs-3199-c-burak-yilmaz",
+      "coach_id": "c-burak-yilmaz",
+      "club_id": "3199",
+      "start": "2026-09-25T00:00:00+03:00",
+      "end": "2026-12-16T23:59:59+03:00",
+      "interim": false
+    },
+    {
+      "id": "cs-3606-c-bernd-storck",
+      "coach_id": "c-bernd-storck",
+      "club_id": "3606",
+      "start": "2026-10-09T00:00:00+03:00",
+      "end": "2026-12-08T23:59:59+03:00",
+      "interim": false
+    },
+    {
+      "id": "cs-3597-c-nenad-bjelica",
+      "coach_id": "c-nenad-bjelica",
+      "club_id": "3597",
+      "start": "2026-10-14T00:00:00+03:00",
+      "end": null,
+      "interim": false
+    },
+    {
+      "id": "cs-3592-c-dirk-kuyt",
+      "coach_id": "c-dirk-kuyt",
+      "club_id": "3592",
+      "start": "2026-10-28T00:00:00+03:00",
+      "end": "2026-11-03T00:00:00+03:00",
+      "interim": true
+    },
+    {
+      "id": "cs-3592-c-emre-belozoglu",
+      "coach_id": "c-emre-belozoglu",
+      "club_id": "3592",
+      "start": "2026-11-03T00:00:00+03:00",
+      "end": null,
+      "interim": false
+    },
+    {
+      "id": "cs-39-c-alfred-schreuder",
+      "coach_id": "c-alfred-schreuder",
+      "club_id": "39",
+      "start": "2026-11-04T00:00:00+03:00",
+      "end": null,
+      "interim": false
+    },
+    {
+      "id": "cs-3672-c-volkan-demirel",
+      "coach_id": "c-volkan-demirel",
+      "club_id": "3672",
+      "start": "2026-11-16T00:00:00+03:00",
+      "end": null,
+      "interim": false
+    },
+    {
+      "id": "cs-51-c-ugur-ucar",
+      "coach_id": "c-ugur-ucar",
+      "club_id": "51",
+      "start": "2026-11-10T00:00:00+03:00",
+      "end": null,
+      "interim": false
+    },
+    {
+      "id": "cs-3606-c-cagdas-atan",
+      "coach_id": "c-cagdas-atan",
+      "club_id": "3606",
+      "start": "2026-12-09T00:00:00+03:00",
+      "end": null,
+      "interim": false
     }
   ],
   "president_terms": [

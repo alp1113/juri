@@ -1,6 +1,5 @@
-/// Copy to `config.dart` and fill in. The real file is gitignored while this
-/// repository is public: the publishable key is public by construction, but a
-/// key sitting in a public repo gets harvested by automated scanners.
+/// Template for `config.dart`, for pointing a copy of the app at another
+/// Supabase project. The publishable key is public by construction.
 ///
 /// Both values can also be supplied at build time, which is what CI should do:
 ///   flutter build web --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_PUBLISHABLE_KEY=...

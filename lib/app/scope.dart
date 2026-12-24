@@ -135,30 +135,31 @@ class AppScope extends InheritedNotifier<Listenable> {
     unawaited(_publishAndRecountPresident(review));
   }
 
-  /// Pushes the rating, then pulls that one row back down.
+  /// Pushes the rating, then pulls down the totals it moved.
   ///
   /// The reader's own rating counts toward the community score, but the
-  /// aggregator only ever sees rows that came from the server: pushing without
+  /// app only ever shows the server's totals: pushing without
   /// pulling left the rankings frozen until the next sign-in. A failed push is
   /// recorded by [RemoteTakes], which is what raises the retry banner.
   Future<void> _publishAndRecount(MatchReview review) async {
     await remote?.publish(review);
-    await remote?.reloadMyReview(review.appearanceId);
+    await remote?.refreshScores();
   }
 
   Future<void> _publishAndRecountMatch(MatchRating rating) async {
     await remote?.publishMatchRating(rating);
     await remote?.reloadMyMatchRating(rating.matchId);
+    await remote?.refreshScores();
   }
 
   Future<void> _publishAndRecountCoach(CoachReview review) async {
     await remote?.publishCoachReview(review);
-    await remote?.reloadMyCoachReview(review.assignmentId);
+    await remote?.refreshScores();
   }
 
   Future<void> _publishAndRecountPresident(PresidentReview review) async {
     await remote?.publishPresidentReview(review);
-    await remote?.reloadMyPresidentReview(review.termId);
+    await remote?.refreshScores();
   }
 
   /// Sends everything the server has not accepted yet. True when nothing is
@@ -182,4 +183,26 @@ Future<bool> sweepUploads(LocalUserState user, RemoteTakes? server) async {
 /// a missing await.
 void unawaited(Future<void>? future) {
   future?.catchError((_) {});
+}
+
+/// Asks for the written ratings a screen is about to show. Placed beside the
+/// list itself; draws nothing.
+class LoadNotes extends StatefulWidget {
+  final NotesOf kind;
+  final String id;
+  const LoadNotes(this.kind, this.id, {super.key});
+  @override
+  State<LoadNotes> createState() => _LoadNotesState();
+}
+
+class _LoadNotesState extends State<LoadNotes> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Runs again after a refresh drops the rows; asking twice is a no-op.
+    unawaited(AppScope.of(context).remote?.loadNotes(widget.kind, widget.id));
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

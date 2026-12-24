@@ -27,7 +27,7 @@ The project includes native iOS and Android targets, plus a Flutter web target f
 - Community aggregation with published/withheld/low-sample states, club-vs-general splits, per-club spells and a rating distribution under every average.
 - A personal ranking that stands in for the community board until real ratings exist.
 - **Match ratings**: a 1–10 verdict on the fixture itself, separate from the eleven verdicts on the players in it, with an optional reason. The match page carries the crowd's score, each stand's score beside it, and the gap between the two.
-- **Coach ratings**, one per club per fixture: ten attributes fans can actually see (maç planı, kadro tercihi, changes vs in-game flexibility, visible readiness) plus an independent Genel Puan. The match record names the responsible coach, so a touchline ban does not hand the score to an assistant; interim spells are flagged. Trabzonspor's 2026–27 window is Fatih Tekke until 1 September, then Hüseyin Çimşir as interim. Gaziantep's is Mirel Rădoi until 1 September, then Orhan Ak from the 4 September signing.
+- **Coach ratings**, one per club per fixture: ten attributes fans can actually see (maç planı, kadro tercihi, changes vs in-game flexibility, visible readiness) plus an independent Genel Puan. The match record names the responsible coach, so a touchline ban does not hand the score to an assistant; interim spells are flagged. `data/staff.json` records every change of coach with its dates and sources; it is edited by hand, so check it after each round. A match nobody can be shown to have led carries no coach.
 - **President ratings** as season-long assessments of **Başkan ve Yönetim**: ten stewardship attributes, Mali Yönetim skippable when fans have no information, one editable review per term so a mid-season change never blends two administrations, and a headline that is this season only — not a career average. Publication depends on how many people have spoken, not on a three-match floor.
 - **A match ranking in the Sıralama tab**, alongside the player one: the season's fixtures ordered by what the ground made of them, filterable to one stand, falling back to your own scores until a crowd clears the thresholds.
 - **Public supporter profiles**: every account has a page every other account can read — their badge, how many verdicts they have given and how generous they are, a showcase of the players they rate highest and the matches they thought were worth watching, and the record of what they actually said. Every username in the app is a link to one, and a directory finds the rest.
@@ -160,13 +160,13 @@ Publishing a rating pulls the community back down (`AppScope._publishAndRecount`
 
 Strings live in `lib/l10n/strings.dart`; the application currently supports Turkish. The football dataset describes the 2026–2027 season and was scraped September 15, 2026; the fixture data covers 14 August – 20 September 2026. Both are snapshots, not a live service.
 
-The original scrapers and source files are preserved on disk but excluded from this repository while it is public, since they target commercial sites. `.gitignore` also excludes `data/` and the cached badge, stadium and portrait assets; a checkout is a record of the application source, not a buildable tree. Enhanced featured portraits and their source URLs are recorded in `assets/portraits/manifest.json`. Font licenses are in `assets/fonts/`.
+The scrapers and their source files are in this repository, which has to stay private because of them.
 
 `tools/cache_assets.py` caches club badges, stadium images and fonts. One source stadium photo (Gençlerbirliği) currently returns 404; the UI omits the image and retains the available stadium facts. Eyüpspor has no stadium record, so no stadium section is shown. `tools/cache_portraits.py` fetches larger versions of six featured portraits without modifying the original dataset.
 
 ## Backend
 
-A Supabase project in `eu-west-1`. The schema lives in `supabase/migrations/` and the auth settings in `supabase/config.toml`, so both are reproducible with `supabase db push` and `supabase config push`. Both directories are kept out of this repository while it is public — RLS is the entire security boundary and `config.toml` records which auth protections are currently off.
+A Supabase project in `eu-west-1`. The schema lives in `supabase/migrations/` and the auth settings in `supabase/config.toml`. The auth file records which protections are currently off, which is one more reason this repository stays private.
 
 **The server holds opinions, not football.** `app.json` and `matches.json` stay bundled in the app — the offline dataset is a feature, and it means the database never needs a squad, a fixture or a player row. Reviews key off `appearance_id` as plain text, with `player_id`, `match_id` and `club_id` denormalised alongside purely so the feed can be filtered by club without the server learning the league.
 
@@ -211,7 +211,7 @@ Routing: restoring a stored session holds the splash, no session shows `AuthScre
 
 The reader's own takes in the feed come from local state, not from the server's echo of them: local is authoritative for your own words, current the instant you save, and there with no signal. Remote takes are merged in, sorted into the same ranking pass, and a take the server echoes back to its author is dropped rather than shown twice.
 
-The publishable key sits in `lib/core/config.dart`, which is gitignored while this repository is public; copy `config.dart.example` and fill it in. The key is public by construction — it ships in every copy of the binary, and RLS is what actually stops it doing anything — but a key sitting in a public repo is harvested by automated scanners in a way a minified bundle is not. Both it and the URL can be overridden with `--dart-define`.
+The publishable key sits in `lib/core/config.dart`. It is public by construction — it ships in every copy of the binary, and RLS is what actually stops it doing anything. Both it and the URL can be overridden with `--dart-define`.
 
 ### Verified against the live project
 
@@ -219,7 +219,7 @@ Signup → profile trigger → username uniqueness → login-by-username → clu
 
 ### Not wired yet
 
-**Nothing reads `appearance_aggregates`.** The client still aggregates on the device, from one full read of the reviews per launch; after that a save or a reply reloads a single row. The full read is what has to go before league scale, and the season and attribute boards need server-side totals of their own first.
+**Scores are totalled on the server.** `community_scores` holds one row per rated subject and population, kept current by triggers; the app reads all of it once and then only what changed, so a launch costs what the football costs and not what the crowd costs. The same aggregator folds local ratings when there is no server. Written takes load separately: the newest 200 for the feed, and up to 50 for the page being read. A blocked supporter's words disappear for the reader who blocked them, but their score still counts, because the total is the same for everyone. `test/sql/run.sh` checks the database side on a throwaway Postgres.
 
 The signup screen itself has not been driven end to end on a device: every server call it makes is verified by the checks above, and the screen renders, but nothing has typed into it except me reading the code.
 

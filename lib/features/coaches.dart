@@ -7,6 +7,7 @@ import '../data/local_state.dart';
 import '../data/match_models.dart';
 import '../data/models.dart';
 import '../data/staff_models.dart';
+import '../data/remote_takes.dart';
 import '../l10n/strings.dart';
 import '../shared/analysis.dart';
 import '../shared/widgets.dart';
@@ -167,6 +168,7 @@ class CoachScreen extends StatelessWidget {
                     for (final a in assignments)
                       _matchRow(context, a, repo.match(a.matchId), scope),
                     SectionHeading(Tr.t('publicReviews')),
+                    LoadNotes(NotesOf.coach, coach.id),
                     if (notes.isEmpty)
                       Text(
                         Tr.t('unrated'),

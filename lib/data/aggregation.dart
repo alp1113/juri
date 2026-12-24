@@ -37,6 +37,90 @@ class PopulationScore {
       ((score - 1) / 2).floor().clamp(0, 4).toInt();
 }
 
+/// Everything a score needs to know about one population's ratings of one
+/// thing. The server keeps these totals; a build without a server folds them
+/// from the ratings it holds. Either way the arithmetic below is the same.
+class Tally {
+  final int count;
+  final double sum;
+  final List<int> distribution;
+
+  /// How many people scored each attribute, and what it came to.
+  final Map<String, (int, double)> attributes;
+  const Tally({
+    this.count = 0,
+    this.sum = 0,
+    this.distribution = const [0, 0, 0, 0, 0],
+    this.attributes = const {},
+  });
+
+  factory Tally.fold(Iterable<(double, Map<String, double>)> ratings) {
+    var count = 0;
+    var sum = 0.0;
+    final bands = List.filled(5, 0);
+    final attributes = <String, (int, double)>{};
+    for (final (score, attrs) in ratings) {
+      count++;
+      sum += score;
+      bands[PopulationScore.bandOf(score)]++;
+      attrs.forEach((key, value) {
+        final held = attributes[key] ?? (0, 0.0);
+        attributes[key] = (held.$1 + 1, held.$2 + value);
+      });
+    }
+    return Tally(
+      count: count,
+      sum: sum,
+      distribution: List.unmodifiable(bands),
+      attributes: attributes,
+    );
+  }
+
+  PopulationScore get score => count == 0
+      ? const PopulationScore(count: 0)
+      : PopulationScore(
+          count: count,
+          mean: sum / count,
+          distribution: distribution,
+        );
+
+  PopulationScore attribute(String key) => switch (attributes[key]) {
+    (final n, final total) when n > 0 => PopulationScore(
+      count: n,
+      mean: total / n,
+    ),
+    _ => const PopulationScore(count: 0),
+  };
+}
+
+/// One subject's tallies by population. [everyone] is the whole crowd; any
+/// other key is that club's supporters.
+typedef SubjectScores = Map<String, Tally>;
+const everyone = '';
+
+/// One row of the server's score table.
+typedef ScoreRow = ({
+  String kind,
+  String subject,
+  String population,
+  Tally tally,
+});
+
+SubjectScores _foldSubject(
+  Iterable<(String supporterClub, double score, Map<String, double> attributes)>
+  ratings,
+) {
+  final list = ratings.toList();
+  return {
+    everyone: Tally.fold(list.map((r) => (r.$2, r.$3))),
+    for (final club in {for (final r in list) r.$1})
+      club: Tally.fold([
+        for (final r in list)
+          if (r.$1 == club) (r.$2, r.$3),
+      ]),
+  };
+}
+
 class AppearanceAggregate {
   final PopulationScore genel;
   final PopulationScore club;
@@ -129,33 +213,51 @@ class CommunityAggregator {
   static List<MatchReview> eligible(Iterable<MatchReview> reviews) =>
       reviews.where((r) => r.valid).toList();
 
-  static AppearanceAggregate appearance({
-    required PlayerAppearance appearance,
-    required Iterable<MatchReview> communityReviews,
-  }) {
-    final all = eligible(
-      communityReviews.where((r) => r.appearanceId == appearance.id),
-    );
-    final club = all
-        .where((r) => r.supporterClubId == appearance.clubId)
-        .toList();
-    Map<String, PopulationScore> attrs(List<MatchReview> set) {
-      final keys = {
-        for (final r in set) ...r.attributes.keys,
-        for (final a in appearance.template.attributes) a.key,
-      };
-      return {
-        for (final key in keys)
-          key: _score([
-            for (final r in set)
-              if (r.attributes[key] != null) r.attributes[key]!,
-          ]),
-      };
-    }
+  static SubjectScores foldReviews(Iterable<MatchReview> reviews) =>
+      _foldSubject(
+        eligible(
+          reviews,
+        ).map((r) => (r.supporterClubId, r.genelPuan, r.attributes)),
+      );
 
+  static SubjectScores foldCoachReviews(Iterable<CoachReview> reviews) =>
+      _foldSubject(
+        reviews
+            .where((r) => r.valid)
+            .map((r) => (r.supporterClubId, r.genelPuan, r.attributes)),
+      );
+
+  static SubjectScores foldPresidentReviews(
+    Iterable<PresidentReview> reviews,
+  ) => _foldSubject(
+    reviews
+        .where((r) => r.valid)
+        .map((r) => (r.supporterClubId, r.genelPuan, r.attributes)),
+  );
+
+  static SubjectScores foldMatchRatings(Iterable<MatchRating> ratings) =>
+      _foldSubject(
+        ratings
+            .where((r) => r.valid)
+            .map((r) => (r.supporterClubId, r.score, const {})),
+      );
+
+  /// Two numbers for one subject: the whole crowd, and the stand of the club
+  /// it belongs to.
+  static AppearanceAggregate subject(
+    SubjectScores scores, {
+    required String clubId,
+    required Iterable<String> attributeKeys,
+  }) {
+    Map<String, PopulationScore> attrs(Tally tally) => {
+      for (final key in {...attributeKeys, ...tally.attributes.keys})
+        key: tally.attribute(key),
+    };
+    final all = scores[everyone] ?? const Tally();
+    final club = scores[clubId] ?? const Tally();
     return AppearanceAggregate(
-      genel: _score(all.map((r) => r.genelPuan)),
-      club: _score(club.map((r) => r.genelPuan)),
+      genel: all.score,
+      club: club.score,
       genelAttributes: attrs(all),
       clubAttributes: attrs(club),
     );
@@ -163,123 +265,96 @@ class CommunityAggregator {
 
   static SeasonAggregate season({
     required List<PlayerAppearance> appearances,
-    required Iterable<MatchReview> communityReviews,
     required Map<String, Match> matches,
+    Iterable<MatchReview> communityReviews = const [],
+    SubjectScores Function(String appearanceId)? scoresOf,
   }) {
-    final finished = appearances
-        .where(
-          (a) =>
-              a.verified &&
-              (matches[a.matchId]?.reviewsOpen ?? false) &&
-              a.played,
-        )
-        .toList();
-    final eligibleApps = finished.where((a) => a.seasonEligible).toList();
-    final byId = {for (final r in eligible(communityReviews)) r.id: r};
-    final grouped = <String, List<MatchReview>>{};
-    for (final r in byId.values) {
-      (grouped[r.appearanceId] ??= []).add(r);
+    final grouped = <String, Map<String, MatchReview>>{};
+    for (final r in communityReviews) {
+      (grouped[r.appearanceId] ??= {})[r.id] = r;
     }
-
-    PopulationScore matchMean(
-      PlayerAppearance app,
-      bool Function(MatchReview) take,
-    ) {
-      final scores = [
-        for (final r in grouped[app.id] ?? const <MatchReview>[])
-          if (take(r)) r.genelPuan,
-      ];
-      if (scores.length < Thresholds.publish) {
-        return PopulationScore(count: scores.length);
-      }
-      return _score(scores);
-    }
-
-    Map<String, PopulationScore> matchAttrs(
-      PlayerAppearance app,
-      bool Function(MatchReview) take,
-    ) {
-      final keys = {for (final a in app.template.attributes) a.key};
-      final result = <String, PopulationScore>{};
-      for (final key in keys) {
-        final scores = [
-          for (final r in grouped[app.id] ?? const <MatchReview>[])
-            if (take(r) && r.attributes[key] != null) r.attributes[key]!,
-        ];
-        result[key] = scores.length < Thresholds.publish
-            ? PopulationScore(count: scores.length)
-            : _score(scores);
-      }
-      return result;
-    }
-
-    final qualifying = [
-      for (final a in eligibleApps)
-        if (matchMean(a, (_) => true).published) a,
+    final eligibleApps = [
+      for (final a in appearances)
+        if (a.verified &&
+            (matches[a.matchId]?.reviewsOpen ?? false) &&
+            a.played &&
+            a.seasonEligible)
+          a,
     ];
-    final genelMeans = [
-      for (final a in qualifying) matchMean(a, (_) => true).mean!,
-    ];
+    return _season(
+      [
+        for (final a in eligibleApps)
+          (
+            clubId: a.clubId,
+            keys: {for (final x in a.template.attributes) x.key},
+            scores:
+                scoresOf?.call(a.id) ??
+                foldReviews(grouped[a.id]?.values ?? const []),
+          ),
+      ],
+      attributeKeys: {
+        for (final a in eligibleApps)
+          ...a.template.attributes.map((x) => x.key),
+      },
+    );
+  }
 
-    final attrKeys = {
-      for (final a in eligibleApps) ...a.template.attributes.map((x) => x.key),
-    };
-    final genelAttrs = <String, PopulationScore>{};
-    for (final key in attrKeys) {
-      final means = <double>[];
-      for (final a in eligibleApps) {
-        final score = matchAttrs(a, (_) => true)[key];
-        if (score != null && score.published) means.add(score.mean!);
-      }
-      genelAttrs[key] = means.length < seasonScoreFloor
-          ? PopulationScore(count: means.length)
-          : _score(means);
-    }
+  /// A season is a mean of match means, never of raw ratings: one derby with
+  /// a thousand voters must not outweigh ten quiet afternoons. A match counts
+  /// once it clears the publishing threshold on its own.
+  static SeasonAggregate _season(
+    List<({String clubId, Set<String> keys, SubjectScores scores})> played, {
+    required Set<String> attributeKeys,
+  }) {
+    PopulationScore meanOf(List<double> means) =>
+        means.length < seasonScoreFloor
+        ? PopulationScore(count: means.length)
+        : _score(means);
 
-    final clubIds = {for (final a in eligibleApps) a.clubId};
-    final spells = <ClubSpellSeason>[];
-    for (final clubId in clubIds) {
-      final spellApps = eligibleApps.where((a) => a.clubId == clubId).toList();
-      final spellQualifying = [
-        for (final a in spellApps)
-          if (matchMean(a, (r) => r.supporterClubId == clubId).published) a,
-      ];
-      final means = [
-        for (final a in spellQualifying)
-          matchMean(a, (r) => r.supporterClubId == clubId).mean!,
-      ];
-      final attrs = <String, PopulationScore>{};
-      for (final key in attrKeys) {
-        final attrMeans = <double>[];
-        for (final a in spellApps) {
-          final score = matchAttrs(a, (r) => r.supporterClubId == clubId)[key];
-          if (score != null && score.published) attrMeans.add(score.mean!);
+    ({PopulationScore overall, Map<String, PopulationScore> attrs, int matches})
+    fold(
+      Iterable<({String clubId, Set<String> keys, SubjectScores scores})> set,
+      String population,
+    ) {
+      final overall = <double>[];
+      final attrs = {for (final key in attributeKeys) key: <double>[]};
+      for (final subject in set) {
+        final tally = subject.scores[population];
+        if (tally == null) continue;
+        if (tally.score.published) overall.add(tally.score.mean!);
+        for (final key in subject.keys) {
+          final score = tally.attribute(key);
+          if (score.published) attrs[key]?.add(score.mean!);
         }
-        attrs[key] = attrMeans.length < seasonScoreFloor
-            ? PopulationScore(count: attrMeans.length)
-            : _score(attrMeans);
       }
-      spells.add(
-        ClubSpellSeason(
-          clubId: clubId,
-          overall: means.length < seasonScoreFloor
-              ? PopulationScore(count: means.length)
-              : _score(means),
-          attributes: attrs,
-          eligibleAppearances: spellApps.length,
-          qualifyingMatches: spellQualifying.length,
-        ),
+      return (
+        overall: meanOf(overall),
+        attrs: {for (final e in attrs.entries) e.key: meanOf(e.value)},
+        matches: overall.length,
       );
     }
 
+    final all = fold(played, everyone);
+    final spells = <ClubSpellSeason>[];
+    for (final clubId in {for (final p in played) p.clubId}) {
+      final spell = played.where((p) => p.clubId == clubId).toList();
+      final club = fold(spell, clubId);
+      spells.add(
+        ClubSpellSeason(
+          clubId: clubId,
+          overall: club.overall,
+          attributes: club.attrs,
+          eligibleAppearances: spell.length,
+          qualifyingMatches: club.matches,
+        ),
+      );
+    }
     return SeasonAggregate(
-      genel: qualifying.length < seasonScoreFloor
-          ? PopulationScore(count: qualifying.length)
-          : _score(genelMeans),
-      genelAttributes: genelAttrs,
+      genel: all.overall,
+      genelAttributes: all.attrs,
       clubSpells: spells,
-      eligibleAppearances: eligibleApps.length,
-      qualifyingMatches: qualifying.length,
+      eligibleAppearances: played.length,
+      qualifyingMatches: all.matches,
     );
   }
 
@@ -314,68 +389,26 @@ class CommunityAggregator {
     );
   }
 
-  /// One fixture, folded from every rating anybody gave it.
+  /// One fixture, from every rating anybody gave it.
   ///
   /// [participants] are the two clubs that played: their stands always get a
   /// row, even an empty one, so a screen can say "no Fenerbahçe supporter has
   /// rated this yet" instead of silently omitting the question.
-  static MatchAggregate match({
-    required String matchId,
-    required Iterable<MatchRating> ratings,
+  static MatchAggregate match(
+    SubjectScores scores, {
     Iterable<String> participants = const [],
-  }) {
-    final all = ratings.where((r) => r.valid && r.matchId == matchId).toList();
-    final clubIds = {...participants, for (final r in all) r.supporterClubId};
-    return MatchAggregate(
-      genel: _score(all.map((r) => r.score)),
-      byClub: {
-        for (final clubId in clubIds)
-          clubId: _score([
-            for (final r in all)
-              if (r.supporterClubId == clubId) r.score,
-          ]),
-      },
-    );
-  }
+  }) => MatchAggregate(
+    genel: (scores[everyone] ?? const Tally()).score,
+    byClub: {
+      for (final clubId in {...participants, ...scores.keys})
+        if (clubId != everyone) clubId: (scores[clubId] ?? const Tally()).score,
+    },
+  );
 
   /// The reader's own match ratings as a population of one. Used by the
   /// personal board that stands in until a crowd clears the thresholds.
   static PopulationScore personalMatches(Iterable<MatchRating> ratings) =>
       _score(ratings.map((r) => r.score));
-
-  /// One coach in one fixture. Same two-number shape as a player appearance:
-  /// the whole crowd, and the club's own supporters.
-  static AppearanceAggregate coachAssignment({
-    required CoachAssignment assignment,
-    required Iterable<CoachReview> communityReviews,
-  }) {
-    final all = communityReviews
-        .where((r) => r.valid && r.assignmentId == assignment.id)
-        .toList();
-    final club = all
-        .where((r) => r.supporterClubId == assignment.clubId)
-        .toList();
-    Map<String, PopulationScore> attrs(List<CoachReview> set) {
-      final keys = {
-        for (final r in set) ...r.attributes.keys,
-        for (final a in assignment.template.attributes) a.key,
-      };
-      return {
-        for (final key in keys)
-          key: _score([
-            for (final r in set)
-              if (r.attributes[key] != null) r.attributes[key]!,
-          ]),
-      };
-    }
-
-    return AppearanceAggregate(
-      genel: _score(all.map((r) => r.genelPuan)),
-      club: _score(club.map((r) => r.genelPuan)),
-      genelAttributes: attrs(all),
-      clubAttributes: attrs(club),
-    );
-  }
 
   /// A coach's season, folded from the fixtures they were responsible for.
   ///
@@ -384,114 +417,26 @@ class CommunityAggregator {
   /// still apply, so a one-match stint does not become a season score.
   static SeasonAggregate coachSeason({
     required List<CoachAssignment> assignments,
-    required Iterable<CoachReview> communityReviews,
     required Map<String, Match> matches,
+    Iterable<CoachReview> communityReviews = const [],
+    SubjectScores Function(String assignmentId)? scoresOf,
   }) {
-    final eligibleApps = assignments
-        .where((a) => matches[a.matchId]?.reviewsOpen ?? false)
-        .toList();
     final grouped = <String, List<CoachReview>>{};
-    for (final r in communityReviews.where((r) => r.valid)) {
+    for (final r in communityReviews) {
       (grouped[r.assignmentId] ??= []).add(r);
     }
-
-    PopulationScore matchMean(
-      CoachAssignment app,
-      bool Function(CoachReview) take,
-    ) {
-      final scores = [
-        for (final r in grouped[app.id] ?? const <CoachReview>[])
-          if (take(r)) r.genelPuan,
-      ];
-      if (scores.length < Thresholds.publish) {
-        return PopulationScore(count: scores.length);
-      }
-      return _score(scores);
-    }
-
-    Map<String, PopulationScore> matchAttrs(
-      CoachAssignment app,
-      bool Function(CoachReview) take,
-    ) {
-      final keys = {for (final a in app.template.attributes) a.key};
-      final result = <String, PopulationScore>{};
-      for (final key in keys) {
-        final scores = [
-          for (final r in grouped[app.id] ?? const <CoachReview>[])
-            if (take(r) && r.attributes[key] != null) r.attributes[key]!,
-        ];
-        result[key] = scores.length < Thresholds.publish
-            ? PopulationScore(count: scores.length)
-            : _score(scores);
-      }
-      return result;
-    }
-
-    final qualifying = [
-      for (final a in eligibleApps)
-        if (matchMean(a, (_) => true).published) a,
-    ];
-    final genelMeans = [
-      for (final a in qualifying) matchMean(a, (_) => true).mean!,
-    ];
-    final attrKeys = {for (final a in AttributeCatalog.coach.attributes) a.key};
-    final genelAttrs = <String, PopulationScore>{};
-    for (final key in attrKeys) {
-      final means = <double>[];
-      for (final a in eligibleApps) {
-        final score = matchAttrs(a, (_) => true)[key];
-        if (score != null && score.published) means.add(score.mean!);
-      }
-      genelAttrs[key] = means.length < seasonScoreFloor
-          ? PopulationScore(count: means.length)
-          : _score(means);
-    }
-
-    final clubIds = {for (final a in eligibleApps) a.clubId};
-    final spells = <ClubSpellSeason>[];
-    for (final clubId in clubIds) {
-      final spellApps = eligibleApps.where((a) => a.clubId == clubId).toList();
-      final spellQualifying = [
-        for (final a in spellApps)
-          if (matchMean(a, (r) => r.supporterClubId == clubId).published) a,
-      ];
-      final means = [
-        for (final a in spellQualifying)
-          matchMean(a, (r) => r.supporterClubId == clubId).mean!,
-      ];
-      final attrs = <String, PopulationScore>{};
-      for (final key in attrKeys) {
-        final attrMeans = <double>[];
-        for (final a in spellApps) {
-          final score = matchAttrs(a, (r) => r.supporterClubId == clubId)[key];
-          if (score != null && score.published) attrMeans.add(score.mean!);
-        }
-        attrs[key] = attrMeans.length < seasonScoreFloor
-            ? PopulationScore(count: attrMeans.length)
-            : _score(attrMeans);
-      }
-      spells.add(
-        ClubSpellSeason(
-          clubId: clubId,
-          overall: means.length < seasonScoreFloor
-              ? PopulationScore(count: means.length)
-              : _score(means),
-          attributes: attrs,
-          eligibleAppearances: spellApps.length,
-          qualifyingMatches: spellQualifying.length,
-        ),
-      );
-    }
-
-    return SeasonAggregate(
-      genel: qualifying.length < seasonScoreFloor
-          ? PopulationScore(count: qualifying.length)
-          : _score(genelMeans),
-      genelAttributes: genelAttrs,
-      clubSpells: spells,
-      eligibleAppearances: eligibleApps.length,
-      qualifyingMatches: qualifying.length,
-    );
+    final keys = {for (final a in AttributeCatalog.coach.attributes) a.key};
+    return _season([
+      for (final a in assignments)
+        if (matches[a.matchId]?.reviewsOpen ?? false)
+          (
+            clubId: a.clubId,
+            keys: keys,
+            scores:
+                scoresOf?.call(a.id) ??
+                foldCoachReviews(grouped[a.id] ?? const []),
+          ),
+    ], attributeKeys: keys);
   }
 
   static PersonalSeason personalCoach({
@@ -531,30 +476,16 @@ class CommunityAggregator {
   /// people have spoken, not on a three-match floor that does not apply here.
   static AppearanceAggregate presidentTerm({
     required PresidentTerm term,
-    required Iterable<PresidentReview> communityReviews,
-  }) {
-    final all = communityReviews
-        .where((r) => r.valid && r.termId == term.id)
-        .toList();
-    final club = all.where((r) => r.supporterClubId == term.clubId).toList();
-    final keys = {
-      for (final a in AttributeCatalog.president.attributes) a.key,
-      for (final r in all) ...r.attributes.keys,
-    };
-    Map<String, PopulationScore> attrs(List<PresidentReview> set) => {
-      for (final key in keys)
-        key: _score([
-          for (final r in set)
-            if (r.attributes[key] != null) r.attributes[key]!,
-        ]),
-    };
-    return AppearanceAggregate(
-      genel: _score(all.map((r) => r.genelPuan)),
-      club: _score(club.map((r) => r.genelPuan)),
-      genelAttributes: attrs(all),
-      clubAttributes: attrs(club),
-    );
-  }
+    Iterable<PresidentReview> communityReviews = const [],
+    SubjectScores? scores,
+  }) => subject(
+    scores ??
+        foldPresidentReviews(
+          communityReviews.where((r) => r.termId == term.id),
+        ),
+    clubId: term.clubId,
+    attributeKeys: AttributeCatalog.president.attributes.map((a) => a.key),
+  );
 
   static PersonalSeason personalPresident({
     required PresidentTerm term,

@@ -5,6 +5,7 @@ import '../data/aggregation.dart';
 import '../data/local_state.dart';
 import '../data/match_models.dart';
 import '../data/models.dart';
+import '../data/remote_takes.dart';
 import '../l10n/strings.dart';
 import '../shared/analysis.dart';
 import '../shared/widgets.dart';
@@ -170,6 +171,7 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
               ),
             ),
           SectionHeading(Tr.t('publicReviews')),
+          LoadNotes(NotesOf.appearance, appearance.id),
           Wrap(
             spacing: 8,
             runSpacing: 8,

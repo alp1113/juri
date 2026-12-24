@@ -1,11 +1,15 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'aggregation.dart';
 import 'feed_models.dart';
 import 'local_state.dart';
 import 'match_models.dart';
 import 'staff_models.dart';
 import 'repository.dart';
+
+/// The things a screen can ask to read written ratings about.
+enum NotesOf { player, appearance, match, coach, president }
 
 /// Everyone else's takes, and this device's copy of its own on the server.
 ///
@@ -33,6 +37,7 @@ class RemoteTakes extends ChangeNotifier {
     String table,
     String columns, {
     String? userId,
+    DateTime? changedSince,
   }) async {
     final result = <Map<String, dynamic>>[];
     String? after;
@@ -40,6 +45,9 @@ class RemoteTakes extends ChangeNotifier {
       if (!isCurrent) throw StateError('Account changed');
       var query = client.from(table).select(columns);
       if (userId != null) query = query.eq('user_id', userId);
+      if (changedSince != null) {
+        query = query.gte('updated_at', changedSince.toIso8601String());
+      }
       if (after != null) query = query.gt('id', after);
       // Ascending is required: a descending page plus `id > last` repeats
       // the same rows and never finishes.
@@ -93,9 +101,6 @@ class RemoteTakes extends ChangeNotifier {
     notifyListeners();
   }
 
-  // One query serves two jobs: the written takes the feed shows, and every
-  // rating behind the community scores. They are the same rows — a take is
-  // just a rating with a reason — so fetching them twice would be silly.
   static const _columns =
       'id, user_id, appearance_id, match_id, player_id, club_id, '
       'supporter_club_id, genel_puan, attributes, body, like_count, '
@@ -225,15 +230,18 @@ class RemoteTakes extends ChangeNotifier {
         : DateTime.parse(row['edited_at'] as String),
   );
 
-  /// Community rows as the server last sent them. Keeping them is what lets a
-  /// save or a reply reload one row instead of downloading the league again.
+  /// Written ratings this device has asked for: the newest ones for the feed,
+  /// plus whatever the open screens needed. Scores never come from these.
   List<Map<String, dynamic>> _reviewRows = const [];
   List<Map<String, dynamic>> _matchRows = const [];
   List<Map<String, dynamic>> _coachRows = const [];
   List<Map<String, dynamic>> _presidentRows = const [];
+
+  /// How many written ratings the feed opens with, and one screen shows.
+  static const feedPage = 200, notesPage = 50;
   Future<void>? _refreshing;
 
-  /// The complete community read. Runs at sign-in and on pull-to-refresh;
+  /// The community read. Runs at sign-in and on pull-to-refresh;
   /// callers that arrive while one is running share it.
   Future<void> refresh() =>
       _refreshing ??= _refreshAll().whenComplete(() => _refreshing = null);
@@ -244,6 +252,10 @@ class RemoteTakes extends ChangeNotifier {
     notifyListeners();
     final me = _me;
     try {
+      // From here on scores are the server's totals. Say so before any rows
+      // arrive, or a page of takes would briefly be scored as if it were
+      // everybody.
+      football.adoptCommunityScores(const []);
       if (me != null) {
         final voteRows = await client
             .from('take_votes')
@@ -254,24 +266,21 @@ class RemoteTakes extends ChangeNotifier {
             '${r['review_id']}': (r['value'] as num).toInt(),
         };
       }
-      _reviewRows = await _allRows('reviews', _columns);
+      final (reviews, matches) = await (
+        _newestNotes('reviews', _columns),
+        _newestNotes('match_reviews', _matchColumns),
+      ).wait;
+      if (!isCurrent) return;
+      _reviewRows = reviews;
+      _matchRows = matches;
+      _coachRows = const [];
+      _presidentRows = const [];
+      _notesAsked.clear();
       _adoptReviews();
-
-      // Each in a try of its own, deliberately. These tables arrive in later
-      // migrations than the takes do, and a deployment that has not run them
-      // yet must lose that board only — not every take on the feed with it.
-      try {
-        _matchRows = await _allRows('match_reviews', _matchColumns);
-        _adoptMatches();
-      } catch (_) {}
-      try {
-        _coachRows = await _allRows('coach_reviews', _coachColumns);
-        _adoptCoaches();
-      } catch (_) {}
-      try {
-        _presidentRows = await _allRows('president_reviews', _presidentColumns);
-        _adoptPresidents();
-      } catch (_) {}
+      _adoptMatches();
+      _adoptCoaches();
+      _adoptPresidents();
+      await refreshScores();
       if (!isCurrent) return;
       _failureKey = null;
       _everLoaded = true;
@@ -285,11 +294,127 @@ class RemoteTakes extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Every rating counts toward the community score, including the reader's
-  /// own and including the ones nobody wrote a reason for.
+  Future<List<Map<String, dynamic>>> _newestNotes(
+    String table,
+    String columns, {
+    String? where,
+    String? equals,
+    int limit = feedPage,
+  }) async {
+    var query = client.from(table).select(columns).not('body', 'is', null);
+    if (where != null) query = query.eq(where, equals!);
+    return query.order('created_at', ascending: false).limit(limit);
+  }
+
+  static const _scoreColumns =
+      'id, kind, subject_id, population, review_count, score_sum, '
+      'distribution, attributes, updated_at';
+  DateTime? _scoresSeen;
+
+  /// Reads the score totals: all of them once, then only what has changed.
+  Future<void> refreshScores() async {
+    if (!isCurrent) return;
+    final rows = await _allRows(
+      'community_scores',
+      _scoreColumns,
+      // A slow write can land with a slightly older stamp than one already
+      // read, so look back a little. Re-reading a total is harmless.
+      changedSince: _scoresSeen?.subtract(const Duration(minutes: 1)),
+    );
+    for (final row in rows) {
+      final at = DateTime.parse('${row['updated_at']}');
+      if (_scoresSeen == null || at.isAfter(_scoresSeen!)) _scoresSeen = at;
+    }
+    football.adoptCommunityScores([for (final row in rows) _scoreOf(row)]);
+    notifyListeners();
+  }
+
+  static ScoreRow _scoreOf(Map<String, dynamic> row) => (
+    kind: '${row['kind']}',
+    subject: '${row['subject_id']}',
+    population: '${row['population']}',
+    tally: Tally(
+      count: (row['review_count'] as num).toInt(),
+      sum: (row['score_sum'] as num).toDouble(),
+      distribution: [
+        for (final n in row['distribution'] as List) (n as num).toInt(),
+      ],
+      attributes: {
+        for (final e in (row['attributes'] as Map).entries)
+          '${e.key}': (
+            ((e.value as List)[0] as num).toInt(),
+            ((e.value as List)[1] as num).toDouble(),
+          ),
+      },
+    ),
+  );
+
+  final Set<String> _notesAsked = {};
+
+  /// Fetches the newest written ratings of one thing, for the screen showing
+  /// it. Asked once until the next refresh; a failure leaves what is there.
+  Future<void> loadNotes(NotesOf kind, String id) async {
+    if (!isCurrent || !_notesAsked.add('${kind.name}/$id')) return;
+    try {
+      final (table, columns, column) = switch (kind) {
+        NotesOf.player => ('reviews', _columns, 'player_id'),
+        NotesOf.appearance => ('reviews', _columns, 'appearance_id'),
+        NotesOf.match => ('match_reviews', _matchColumns, 'match_id'),
+        NotesOf.coach => ('coach_reviews', _coachColumns, 'coach_id'),
+        NotesOf.president => (
+          'president_reviews',
+          _presidentColumns,
+          'president_id',
+        ),
+      };
+      // A refresh in flight replaces the held rows; add to what it leaves.
+      await _refreshing;
+      final rows = await _newestNotes(
+        table,
+        columns,
+        where: column,
+        equals: id,
+        limit: notesPage,
+      );
+      if (!isCurrent || rows.isEmpty) return;
+      switch (kind) {
+        case NotesOf.player || NotesOf.appearance:
+          _reviewRows = _merge(_reviewRows, rows);
+          _adoptReviews();
+        case NotesOf.match:
+          _matchRows = _merge(_matchRows, rows);
+          _adoptMatches();
+        case NotesOf.coach:
+          _coachRows = _merge(_coachRows, rows);
+          _adoptCoaches();
+        case NotesOf.president:
+          _presidentRows = _merge(_presidentRows, rows);
+          _adoptPresidents();
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  static List<Map<String, dynamic>> _merge(
+    List<Map<String, dynamic>> held,
+    List<Map<String, dynamic>> fresh,
+  ) {
+    final ids = {for (final row in fresh) '${row['id']}'};
+    return [
+      for (final row in held)
+        if (!ids.contains('${row['id']}')) row,
+      ...fresh,
+    ];
+  }
+
+  /// The reader's own rows stay out of these lists: every screen adds the
+  /// phone's copy, which is newer and would otherwise appear twice.
+  bool _others(Map<String, dynamic> row) => '${row['user_id']}' != _me;
+
   void _adoptReviews() {
     football.adoptCommunityReviews([
-      for (final row in _reviewRows) _reviewOf(row),
+      for (final row in _reviewRows)
+        if (_others(row)) _reviewOf(row),
     ]);
     _rebuildTakes();
     // Own rows are dropped from [_takes] so they are not shown twice, but
@@ -328,86 +453,39 @@ class RemoteTakes extends ChangeNotifier {
   }
 
   void _adoptCoaches() => football.adoptCommunityCoachReviews([
-    for (final row in _coachRows) _coachReviewOf(row),
+    for (final row in _coachRows)
+      if (_others(row)) _coachReviewOf(row),
   ]);
 
   void _adoptPresidents() => football.adoptCommunityPresidentReviews([
-    for (final row in _presidentRows) _presidentReviewOf(row),
+    for (final row in _presidentRows)
+      if (_others(row)) _presidentReviewOf(row),
   ]);
 
-  /// Re-reads the rows matching [where] and splices them into [held].
-  /// Null when there is nothing to splice into yet, or the account moved on.
-  Future<List<Map<String, dynamic>>?> _splice(
-    String table,
-    String columns,
-    Map<String, Object> where,
-    List<Map<String, dynamic>> Function() held,
-  ) async {
-    // A full read already in flight may predate this write; let it land first
-    // so it cannot overwrite the newer row.
+  /// Re-reads one review after something moved a count on it.
+  Future<void> _reloadReview(String id) async {
+    // A read already in flight may predate this write; let it land first so
+    // it cannot overwrite the newer row.
     await _refreshing;
-    if (!_everLoaded) await refresh();
-    final fresh = await client.from(table).select(columns).match(where);
-    if (!isCurrent) return null;
-    final ids = {for (final r in fresh) '${r['id']}'};
-    return [
-      for (final r in held())
-        if (!ids.contains('${r['id']}')) r,
-      ...fresh,
-    ];
-  }
-
-  Future<void> _reloadReview(Map<String, Object> where) async {
-    final rows = await _splice('reviews', _columns, where, () => _reviewRows);
-    if (rows == null) return;
-    _reviewRows = rows;
+    final rows = await client.from('reviews').select(_columns).eq('id', id);
+    if (!isCurrent) return;
+    _reviewRows = _merge(_reviewRows, rows);
     _adoptReviews();
     notifyListeners();
   }
 
-  /// Brings the reader's own just-saved rating back into the community scores.
-  Future<void> reloadMyReview(String appearanceId) async {
-    if (_me case final me?) {
-      await _reloadReview({'user_id': me, 'appearance_id': appearanceId});
-    }
-  }
-
+  /// Fetches the reader's own verdict back, so its card carries the id that
+  /// replies to it hang from.
   Future<void> reloadMyMatchRating(String matchId) async {
     final me = _me;
     if (me == null) return;
-    final rows = await _splice('match_reviews', _matchColumns, {
-      'user_id': me,
-      'match_id': matchId,
-    }, () => _matchRows);
-    if (rows == null) return;
-    _matchRows = rows;
+    await _refreshing;
+    final rows = await client.from('match_reviews').select(_matchColumns).match(
+      {'user_id': me, 'match_id': matchId},
+    );
+    if (!isCurrent) return;
+    _matchRows = _merge(_matchRows, rows);
     _adoptMatches();
-    notifyListeners();
-  }
-
-  Future<void> reloadMyCoachReview(String assignmentId) async {
-    final me = _me;
-    if (me == null) return;
-    final rows = await _splice('coach_reviews', _coachColumns, {
-      'user_id': me,
-      'assignment_id': assignmentId,
-    }, () => _coachRows);
-    if (rows == null) return;
-    _coachRows = rows;
-    _adoptCoaches();
-    notifyListeners();
-  }
-
-  Future<void> reloadMyPresidentReview(String termId) async {
-    final me = _me;
-    if (me == null) return;
-    final rows = await _splice('president_reviews', _presidentColumns, {
-      'user_id': me,
-      'term_id': termId,
-    }, () => _presidentRows);
-    if (rows == null) return;
-    _presidentRows = rows;
-    _adoptPresidents();
     notifyListeners();
   }
 
@@ -865,7 +943,7 @@ class RemoteTakes extends ChangeNotifier {
     await loadThread(reviewId);
     // The card's reply count lives on the review row, which the trigger just
     // moved.
-    await _reloadReview({'id': reviewId});
+    await _reloadReview(reviewId);
   }
 
   Future<void> deleteReply(Reply reply) async {
@@ -873,7 +951,7 @@ class RemoteTakes extends ChangeNotifier {
     if (me == null) return;
     await client.from('replies').delete().eq('id', reply.id).eq('user_id', me);
     await loadThread(reply.reviewId);
-    await _reloadReview({'id': reply.reviewId});
+    await _reloadReview(reply.reviewId);
   }
 
   Future<void> voteOnReply(Reply reply, int direction) async {
@@ -946,8 +1024,9 @@ class RemoteTakes extends ChangeNotifier {
       'user_id': me,
       'blocked_user_id': userId,
     });
-    // The server hides a blocked supporter's rows from this reader from now
-    // on, scores included; drop the held copies so the app agrees with it.
+    // The server hides what a blocked supporter writes from this reader from
+    // now on; drop the held copies too. Scores are the whole crowd's and do
+    // not change with who is reading.
     List<Map<String, dynamic>> without(List<Map<String, dynamic>> rows) => [
       for (final row in rows)
         if ('${row['user_id']}' != userId) row,
@@ -972,6 +1051,8 @@ class RemoteTakes extends ChangeNotifier {
     _coachRows = const [];
     _presidentRows = const [];
     _onServer.clear();
+    _notesAsked.clear();
+    _scoresSeen = null;
     matchTakes = const [];
     _takes = const [];
     _votes = <String, int>{};

@@ -26,6 +26,15 @@ flutter build web --release --base-href "/$REPO/" \
   --dart-define=CONTACT_EMAIL="$CONTACT_EMAIL" \
   --dart-define=PILOT_MODE=true
 
+# PHOTOS=0 publishes without the player, staff and stadium photos, whose rights
+# belong to other people. The app draws its own placeholder where one is
+# missing. Club badges stay; they are trademarks, so weigh those separately.
+if [ "${PHOTOS:-1}" = 0 ]; then
+  rm -rf build/web/assets/data/photos build/web/assets/assets/portraits \
+    build/web/assets/assets/stadiums
+  echo "==> photos left out"
+fi
+
 # GitHub Pages runs Jekyll by default, which silently drops files and folders
 # beginning with an underscore. Flutter does not emit any today, but one new
 # dependency that does would break the site with no error anywhere.

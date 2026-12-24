@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:juri/app/navigation.dart';
 import 'package:juri/app/scope.dart';
 import 'package:juri/data/accounts.dart';
+import 'package:juri/data/aggregation.dart';
 import 'package:juri/data/local_state.dart';
 import 'package:juri/data/match_models.dart';
 import 'package:juri/data/remote_takes.dart';
@@ -198,31 +199,151 @@ void main() {
     expect(remote.failedCount, 0);
   });
 
-  test('a save reloads one row, not the league', () async {
-    final server = FakeServer({
-      'reviews': [row(appearance), row(appearance, id: 'r2', user: 'someone')],
-    });
+  Map<String, dynamic> score(
+    String population,
+    int count,
+    num sum, {
+    String at = '2026-12-01T12:00:00Z',
+    Map<String, dynamic> attributes = const {},
+  }) => {
+    'id': population.hashCode,
+    'kind': 'appearance',
+    'subject_id': appearance.id,
+    'population': population,
+    'review_count': count,
+    'score_sum': sum,
+    'distribution': [0, 0, 0, count, 0],
+    'attributes': attributes,
+    'updated_at': at,
+  };
+
+  test(
+    'scores come from totals, and later reads ask only for changes',
+    () async {
+      final repo = repository();
+      final server = FakeServer({
+        'community_scores': [
+          score(
+            '',
+            100,
+            750,
+            attributes: {
+              'pas': [40, 300],
+            },
+          ),
+          score(appearance.clubId, 60, 510),
+        ],
+        // One take on the page must not pass for the crowd.
+        'reviews': [row(appearance, id: 'r2', user: 'someone')],
+      });
+      final remote = RemoteTakes(client: server.client, football: repo);
+      await remote.refresh();
+      expect(remote.failureKey, isNull, reason: '${remote.lastFailure}');
+      var scores = repo.appearanceScores(appearance);
+      expect((scores.genel.count, scores.genel.mean), (100, 7.5));
+      expect((scores.club.count, scores.club.mean), (60, 8.5));
+      expect(scores.genelAttributes['pas']!.mean, 7.5);
+      expect(
+        server.on('GET', 'community_scores').single.url.queryParameters,
+        isNot(contains('updated_at')),
+      );
+
+      server.log.clear();
+      server.tables['community_scores']![0] = score(
+        '',
+        101,
+        760,
+        at: '2026-12-01T12:05:00Z',
+      );
+      await remote.refreshScores();
+      expect(server.log, hasLength(1), reason: 'a save rereads totals only');
+      expect(
+        server.log.single.url.queryParameters['updated_at'],
+        startsWith('gte.2026-12-01T11:59'),
+      );
+      scores = repo.appearanceScores(appearance);
+      expect(scores.genel.count, 101);
+      expect(scores.club.count, 60, reason: 'what did not move is kept');
+    },
+  );
+
+  test('totals and folded ratings give the same season', () {
+    final folded = repository(), totalled = repository();
+    final player = folded.appearances
+        .firstWhere(
+          (a) =>
+              folded
+                  .appearancesForPlayer(a.playerId)
+                  .where((x) => x.reviewPermitted && x.seasonEligible)
+                  .length >=
+              6,
+        )
+        .playerId;
+    final reviews = [
+      for (final (m, a) in folded.appearancesForPlayer(player).indexed)
+        for (var u = 0; u < 7; u++)
+          MatchReview(
+            id: '${a.id}-$u',
+            userId: 'u$u',
+            appearanceId: a.id,
+            genelPuan: 3 + (m + u) % 8 + (u.isEven ? .5 : 0) - (u == 6 ? 1 : 0),
+            attributes: {a.template.attributes.first.key: 4.0 + (m * u) % 6},
+            supporterClubId: u < 6 ? a.clubId : 'x',
+            createdAt: DateTime.utc(2026),
+          ),
+    ];
+    folded.adoptCommunityReviews(reviews);
+    totalled.adoptCommunityScores([
+      for (final a in folded.appearancesForPlayer(player))
+        for (final club in [null, a.clubId])
+          (
+            kind: 'appearance',
+            subject: a.id,
+            population: club ?? '',
+            tally: Tally.fold([
+              for (final r in reviews)
+                if (r.appearanceId == a.id &&
+                    (club == null || r.supporterClubId == club))
+                  (r.genelPuan, r.attributes),
+            ]),
+          ),
+    ]);
+    final a = folded.seasonScores(player), b = totalled.seasonScores(player);
+    expect(a.genel.published || a.genel.count > 0, isTrue);
+    expect(b.genel.mean, a.genel.mean);
+    expect(b.qualifyingMatches, a.qualifyingMatches);
+    expect(b.clubSpells.first.overall.mean, a.clubSpells.first.overall.mean);
+    expect(
+      b.genelAttributes.map((k, v) => MapEntry(k, v.mean)),
+      a.genelAttributes.map((k, v) => MapEntry(k, v.mean)),
+    );
+  });
+
+  test('a screen asks for its notes once, and own rows never repeat', () async {
+    final repo = repository();
+    final server = FakeServer({'reviews': []});
     await server.signIn();
     final remote = RemoteTakes(client: server.client, football: repo);
     await remote.refresh();
-    final state = await user();
+    server.tables['reviews']!.addAll([
+      row(appearance),
+      row(appearance, id: 'r2', user: 'someone'),
+    ]);
     server.log.clear();
-    await remote.publish(
-      await state.saveReview(appearanceId: appearance.id, genelPuan: 4),
-    );
-    await remote.reloadMyReview(appearance.id);
+    await remote.loadNotes(NotesOf.player, appearance.playerId);
+    await remote.loadNotes(NotesOf.player, appearance.playerId);
     final read = server.on('GET', 'reviews').single;
-    expect(read.url.queryParameters['appearance_id'], 'eq.${appearance.id}');
-    final scores = repo.reviewsForAppearance(appearance.id);
-    expect(scores.map((r) => r.genelPuan), unorderedEquals([4.0, 8.0]));
+    expect(read.url.queryParameters['player_id'], 'eq.${appearance.playerId}');
+    expect(read.url.queryParameters['limit'], '${RemoteTakes.notesPage}');
+    expect(repo.reviewsForAppearance(appearance.id).single.userId, 'someone');
 
-    // A vote must survive the next splice rather than snap back.
+    // A vote must survive the next merge rather than snap back.
     await remote.voteOnTake(remote.takes.single, 1);
     expect(remote.takes.single.likeCount, 1);
     expect(remote.takes.single.likedByMe, isTrue);
     await remote.block('someone');
     expect(remote.takes, isEmpty);
-    expect(repo.reviewsForAppearance(appearance.id), hasLength(1));
+    expect(repo.reviewsForAppearance(appearance.id), isEmpty);
   });
 
   testWidgets('any refused rating raises the banner; retry clears it', (

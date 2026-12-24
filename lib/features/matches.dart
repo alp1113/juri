@@ -3,6 +3,7 @@ import '../app/scope.dart';
 import '../core/theme.dart';
 import '../data/match_models.dart';
 import '../data/models.dart';
+import '../data/remote_takes.dart';
 import '../l10n/strings.dart';
 import '../shared/widgets.dart';
 import 'match_rating.dart';
@@ -241,6 +242,7 @@ class _MatchScreenState extends State<MatchScreen> {
             label: const Text('Oyuncuları hızlıca puanla'),
           ),
           SectionHeading(Tr.t('matchNotes')),
+          LoadNotes(NotesOf.match, match.id),
           MatchNotes(match: match),
           MatchCoachStrip(match: match),
           if (match.events.isNotEmpty) ...[

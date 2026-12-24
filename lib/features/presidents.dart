@@ -6,6 +6,7 @@ import '../data/attributes.dart';
 import '../data/local_state.dart';
 import '../data/models.dart';
 import '../data/staff_models.dart';
+import '../data/remote_takes.dart';
 import '../l10n/strings.dart';
 import '../shared/analysis.dart';
 import '../shared/widgets.dart';
@@ -194,6 +195,7 @@ class PresidentScreen extends StatelessWidget {
             ],
           ),
           SectionHeading(Tr.t('publicReviews')),
+          LoadNotes(NotesOf.president, term.presidentId),
           if (notes.isEmpty)
             Text(
               Tr.t('unrated'),

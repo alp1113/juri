@@ -26,6 +26,11 @@ abstract class FootballRepository {
   /// The server holds the real ones; this is where they arrive.
   void adoptCommunityReviews(Iterable<MatchReview> reviews);
 
+  /// Takes in score totals from the server: all of them the first time, then
+  /// only the ones that moved. From the first call on, community scores come
+  /// from here and the reviews this device holds are only for reading.
+  void adoptCommunityScores(Iterable<ScoreRow> rows);
+
   /// Replaces the fixture verdicts this device has seen from other supporters.
   /// Same contract as [adoptCommunityReviews], for the other kind of rating.
   void adoptCommunityMatchRatings(Iterable<MatchRating> ratings);
@@ -203,6 +208,32 @@ class LocalFootballRepository implements FootballRepository {
   /// Fixture verdicts fetched from the server, kept apart from bundled
   /// content for the same reason [_serverReviews] is.
   List<MatchRating> _serverMatchRatings = const [];
+
+  /// Score totals by kind and subject. Null until a server has spoken, which
+  /// is how a local build and its tests keep folding their own ratings.
+  Map<String, Map<String, SubjectScores>>? _serverScores;
+
+  SubjectScores _scores(
+    String kind,
+    String subject,
+    SubjectScores Function() fold,
+  ) => switch (_serverScores) {
+    null => fold(),
+    final held => held[kind]?[subject] ?? const {},
+  };
+
+  SubjectScores _appearanceTallies(String id) => _scores(
+    'appearance',
+    id,
+    () => CommunityAggregator.foldReviews(_reviewsByAppearance[id] ?? const []),
+  );
+  SubjectScores _coachTallies(String id) => _scores(
+    'coach',
+    id,
+    () => CommunityAggregator.foldCoachReviews(
+      _reviewsByAssignment[id] ?? const [],
+    ),
+  );
   List<PlayerAppearance> get appearances =>
       List.unmodifiable(_appearances.values);
   final Map<String, Club> _clubs;
@@ -389,6 +420,22 @@ class LocalFootballRepository implements FootballRepository {
   }
 
   @override
+  void adoptCommunityScores(Iterable<ScoreRow> rows) {
+    final held = _serverScores ??= {};
+    for (final row in rows) {
+      ((held[row.kind] ??= {})[row.subject] ??= {})[row.population] = row.tally;
+    }
+    _appearanceCache.clear();
+    _seasonCache.clear();
+    _leaderboardCache.clear();
+    _matchScoreCache.clear();
+    _matchBoardCache.clear();
+    _coachAssignmentCache.clear();
+    _coachSeasonCache.clear();
+    _presidentTermCache.clear();
+  }
+
+  @override
   void adoptCommunityMatchRatings(Iterable<MatchRating> ratings) {
     _serverMatchRatings = List.unmodifiable(ratings);
     _indexMatchRatings();
@@ -496,8 +543,13 @@ class LocalFootballRepository implements FootballRepository {
   @override
   MatchAggregate matchScores(String matchId) =>
       _matchScoreCache[matchId] ??= CommunityAggregator.match(
-        matchId: matchId,
-        ratings: _ratingsByMatch[matchId] ?? const [],
+        _scores(
+          'match',
+          matchId,
+          () => CommunityAggregator.foldMatchRatings(
+            _ratingsByMatch[matchId] ?? const [],
+          ),
+        ),
         participants: [
           ?_matches[matchId]?.homeClubId,
           ?_matches[matchId]?.awayClubId,
@@ -560,9 +612,10 @@ class LocalFootballRepository implements FootballRepository {
 
   @override
   AppearanceAggregate appearanceScores(PlayerAppearance appearance) =>
-      _appearanceCache[appearance.id] ??= CommunityAggregator.appearance(
-        appearance: appearance,
-        communityReviews: _reviewsByAppearance[appearance.id] ?? const [],
+      _appearanceCache[appearance.id] ??= CommunityAggregator.subject(
+        _appearanceTallies(appearance.id),
+        clubId: appearance.clubId,
+        attributeKeys: appearance.template.attributes.map((a) => a.key),
       );
 
   /// Folds the fixture feed into one stat line per player.
@@ -719,10 +772,7 @@ class LocalFootballRepository implements FootballRepository {
   SeasonAggregate seasonScores(String playerId) =>
       _seasonCache[playerId] ??= CommunityAggregator.season(
         appearances: _appearancesByPlayer[playerId] ?? const [],
-        communityReviews: [
-          for (final a in _appearancesByPlayer[playerId] ?? const [])
-            ...(_reviewsByAppearance[a.id] ?? const []),
-        ],
+        scoresOf: _appearanceTallies,
         matches: _matches,
       );
 
@@ -1004,20 +1054,17 @@ class LocalFootballRepository implements FootballRepository {
 
   @override
   AppearanceAggregate coachAssignmentScores(CoachAssignment assignment) =>
-      _coachAssignmentCache[assignment.id] ??=
-          CommunityAggregator.coachAssignment(
-            assignment: assignment,
-            communityReviews: _reviewsByAssignment[assignment.id] ?? const [],
-          );
+      _coachAssignmentCache[assignment.id] ??= CommunityAggregator.subject(
+        _coachTallies(assignment.id),
+        clubId: assignment.clubId,
+        attributeKeys: assignment.template.attributes.map((a) => a.key),
+      );
 
   @override
   SeasonAggregate coachSeasonScores(String coachId) =>
       _coachSeasonCache[coachId] ??= CommunityAggregator.coachSeason(
         assignments: _assignmentsByCoach[coachId] ?? const [],
-        communityReviews: [
-          for (final a in _assignmentsByCoach[coachId] ?? const [])
-            ...(_reviewsByAssignment[a.id] ?? const []),
-        ],
+        scoresOf: _coachTallies,
         matches: _matches,
       );
 
@@ -1025,6 +1072,12 @@ class LocalFootballRepository implements FootballRepository {
   AppearanceAggregate presidentTermScores(PresidentTerm term) =>
       _presidentTermCache[term.id] ??= CommunityAggregator.presidentTerm(
         term: term,
-        communityReviews: _reviewsByTerm[term.id] ?? const [],
+        scores: _scores(
+          'president',
+          term.id,
+          () => CommunityAggregator.foldPresidentReviews(
+            _reviewsByTerm[term.id] ?? const [],
+          ),
+        ),
       );
 }

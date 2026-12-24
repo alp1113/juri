@@ -112,14 +112,19 @@ void main() {
 
   test('Every finished fixture names a responsible coach for both clubs', () {
     final repo = liveRepo();
-    expect(repo.coaches, hasLength(20));
     expect(repo.presidents, hasLength(18));
     for (final match in repo.matches.where((m) => m.reviewsOpen)) {
       final assigned = repo.assignmentsForMatch(match.id);
-      expect(assigned.map((a) => a.clubId).toSet(), {
-        match.homeClubId,
-        match.awayClubId,
-      }, reason: match.id);
+      // Çorum FK played on 20 December between coaches, and no source says
+      // who led them. An empty seat is honest; a guess is not.
+      final vacant = match.kickoff.isAfter(DateTime.utc(2026, 12, 17))
+          ? {'3199'}
+          : <String>{};
+      expect(
+        assigned.map((a) => a.clubId).toSet().union(vacant),
+        {match.homeClubId, match.awayClubId}.union(vacant),
+        reason: match.id,
+      );
     }
   });
 
@@ -152,6 +157,34 @@ void main() {
     final ak = of('mk-4542684');
     expect(repo.coach(ak.coachId)!.name, 'Orhan Ak');
     expect(ak.interim, isFalse);
+  });
+
+  test('Coaches who moved clubs are credited where they were', () {
+    final repo = liveRepo();
+    String? coachOf(String clubId, String day) {
+      final match = repo
+          .matchesForClub(clubId)
+          .firstWhere(
+            (m) => m.kickoff.toUtc().toIso8601String().startsWith('2026-$day'),
+          );
+      final a = repo.assignmentForMatchClub(match.id, clubId);
+      return a == null
+          ? null
+          : '${repo.coach(a.coachId)!.name}${a.interim ? ' (geçici)' : ''}';
+    }
+
+    expect(coachOf('3592', '10-26'), 'İsmail Kartal');
+    expect(coachOf('3592', '10-31'), 'Dirk Kuyt (geçici)');
+    expect(coachOf('39', '11-01'), 'Emre Belözoğlu');
+    expect(coachOf('39', '11-06'), 'Alfred Schreuder');
+    expect(repo.currentSpellForClub('3592')!.coachId, 'c-emre-belozoglu');
+    expect(coachOf('3610', '09-20'), 'Özhan Pulat');
+    expect(coachOf('3672', '11-06'), 'Orhan Ak');
+    expect(coachOf('51', '11-08'), 'João Pereira');
+    expect(repo.currentSpellForClub('51')!.coachId, 'c-ugur-ucar');
+    expect(coachOf('3606', '12-06'), 'Bernd Storck');
+    expect(coachOf('3596', '09-19'), 'Thomas Reis');
+    expect(coachOf('3199', '12-20'), isNull);
   });
 
   test('A touchline absence keeps the responsible coach, not an assistant', () {

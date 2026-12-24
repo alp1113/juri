@@ -43,5 +43,5 @@ set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
 select public.delete_account();
 reset role;
 select public.test_assert((select count(*) from auth.users)=1 and (select count(*) from public.profiles)=1,'only the owner is deleted');
-select public.test_assert((select count(*) from public.reviews)+(select count(*) from public.replies)+(select count(*) from public.take_votes)+(select count(*) from public.appearance_aggregates)+(select count(*) from public.activity)=0,'their content goes with them');
+select public.test_assert((select count(*) from public.reviews)+(select count(*) from public.replies)+(select count(*) from public.take_votes)+(select coalesce(sum(review_count),0) from public.community_scores)+(select count(*) from public.activity)=0,'their content goes with them');
 rollback;

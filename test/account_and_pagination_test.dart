@@ -54,54 +54,39 @@ void main() {
       );
     },
   );
-  test('complete pagination keeps ratings beyond the first thousand', () async {
+  test('score totals beyond one page are all read', () async {
     final repo = repository();
-    final appearance = repo.appearances.firstWhere((a) => a.reviewPermitted);
-    final all = List.generate(
-      1201,
-      (i) => {
-        'id': i.toString().padLeft(8, '0'),
-        'user_id': 'supporter-$i',
-        'appearance_id': appearance.id,
-        'match_id': appearance.matchId,
-        'player_id': appearance.playerId,
-        'club_id': appearance.clubId,
-        'supporter_club_id': '3604',
-        'genel_puan': 8,
-        'attributes': <String, dynamic>{},
-        'body': null,
-        'created_at': '2026-09-08T12:00:00Z',
-      },
-    );
+    final rated = repo.appearances.take(1201).toList();
+    final all = [
+      for (final (i, a) in rated.indexed)
+        {
+          'id': i + 1,
+          'kind': 'appearance',
+          'subject_id': a.id,
+          'population': '',
+          'review_count': 10,
+          'score_sum': 80,
+          'distribution': [0, 0, 0, 10, 0],
+          'attributes': <String, dynamic>{},
+          'updated_at': '2026-12-01T12:00:00Z',
+        },
+    ];
     var pages = 0;
     final client = SupabaseClient(
       'https://example.test',
       'test-key',
       httpClient: MockClient((request) async {
-        if (request.url.path.endsWith('/reviews')) {
-          pages++;
-          final after = request.url.queryParameters['id']?.replaceFirst(
-            'gt.',
-            '',
-          );
-          return http.Response(
-            jsonEncode(
-              all
-                  .where(
-                    (r) =>
-                        after == null ||
-                        (r['id'] as String).compareTo(after) > 0,
-                  )
-                  .take(500)
-                  .toList(),
-            ),
-            200,
-            headers: {'content-type': 'application/json'},
-            request: request,
-          );
-        }
+        final scores = request.url.path.endsWith('/community_scores');
+        if (scores) pages++;
+        final after = int.parse(
+          request.url.queryParameters['id']?.replaceFirst('gt.', '') ?? '0',
+        );
         return http.Response(
-          '[]',
+          jsonEncode(
+            scores
+                ? all.where((r) => (r['id'] as int) > after).take(500).toList()
+                : [],
+          ),
           200,
           headers: {'content-type': 'application/json'},
           request: request,
@@ -111,14 +96,10 @@ void main() {
     );
     final remote = RemoteTakes(client: client, football: repo);
     await remote.refresh();
-    expect(
-      remote.failureKey,
-      isNull,
-      reason: '${remote.lastFailure}; pages=$pages',
-    );
-    expect(repo.reviewsForAppearance(appearance.id).length, 1201);
+    expect(remote.failureKey, isNull, reason: '${remote.lastFailure}');
     expect(pages, 3);
-    expect(repo.appearanceScores(appearance).genel.count, 1201);
+    expect(repo.appearanceScores(rated.last).genel.count, 10);
+    expect(repo.appearanceScores(rated.last).genel.mean, 8);
     remote.deactivate();
     await client.dispose();
   });

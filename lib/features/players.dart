@@ -5,6 +5,7 @@ import '../data/aggregation.dart';
 import '../data/local_state.dart';
 import '../data/match_models.dart';
 import '../data/models.dart';
+import '../data/remote_takes.dart';
 import '../l10n/strings.dart';
 import '../shared/analysis.dart';
 import '../shared/widgets.dart';
@@ -220,6 +221,7 @@ class PlayerScreen extends StatelessWidget {
                     SectionHeading(Tr.t('fixtures')),
                     for (final a in appearances)
                       _appearance(context, a, repo.match(a.matchId), scope),
+                    LoadNotes(NotesOf.player, player.id),
                     PlayerTakes(player: player),
                     SectionHeading(Tr.t('publicReviews')),
                     if (repo.hasDemoContent) ...[

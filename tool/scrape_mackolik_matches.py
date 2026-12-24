@@ -60,10 +60,8 @@ def main() -> int:
     parser.add_argument(
         "--weekends",
         action="store_true",
-        default=True,
-        help="Only request Thursday–Monday livedata (default).",
+        help="Skip Tuesdays and Wednesdays. Misses midweek rounds.",
     )
-    parser.add_argument("--all-days", action="store_true")
     args = parser.parse_args()
     if args.end is None:
         args.end = default_end()
@@ -77,7 +75,7 @@ def main() -> int:
         end=args.end,
         app_path=args.app,
         include_lineups=not args.skip_lineups,
-        weekends_only=not args.all_days,
+        weekends_only=args.weekends,
     )
     write_matches(payload, args.out)
     meta = payload["meta"]

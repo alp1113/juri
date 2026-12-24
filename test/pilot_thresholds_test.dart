@@ -1,3 +1,4 @@
+import 'helpers/navigation.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -77,7 +78,7 @@ void main() {
     final user = LocalUserState(await SharedPreferences.getInstance());
     await tester.pumpWidget(JuriApp(repository: repo, user: user));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(Tr.t('rankings')).last);
+    await openTab(tester, Tr.t('rankings'));
     await tester.pumpAndSettle();
     // The screen used to be replaced wholesale by the release error widget.
     expect(tester.takeException(), isNull);
@@ -99,7 +100,7 @@ void main() {
     await user.saveReview(appearanceId: mine.id, genelPuan: 7);
     await tester.pumpWidget(JuriApp(repository: repo, user: user));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(Tr.t('rankings')).last);
+    await openTab(tester, Tr.t('rankings'));
     await tester.pumpAndSettle();
     // Telling a pilot tester they need five ratings when the build publishes
     // at two is how the demo looks broken to the people trying it.

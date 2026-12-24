@@ -12,7 +12,9 @@ dependencies:
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.5.5
   supabase_flutter: ^2.17.2
+  share_plus: ^13.3.0
 dev_dependencies:
+  http: ^1.6.0
   flutter_test:
     sdk: flutter
   integration_test:
@@ -23,6 +25,7 @@ flutter:
   assets:
     - data/app.json
     - data/matches.json
+    - data/staff.json
     - data/photos/
     - assets/clubs/
     - assets/stadiums/

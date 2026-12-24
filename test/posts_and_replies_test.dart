@@ -1,3 +1,5 @@
+import 'helpers/navigation.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -9,6 +11,7 @@ import 'package:juri/data/feed_models.dart';
 import 'package:juri/data/local_state.dart';
 import 'package:juri/data/repository.dart';
 import 'package:juri/l10n/strings.dart';
+import 'package:juri/shared/widgets.dart';
 
 LocalFootballRepository realRepo() => LocalFootballRepository.fromJson(
   jsonDecode(File('data/app.json').readAsStringSync()),
@@ -34,7 +37,14 @@ Reply reply(
   likeCount: likes,
   dislikeCount: dislikes,
   myVote: mine,
-  createdAt: DateTime.utc(2026, 9, 8, 12, id.length, id.codeUnitAt(id.length - 1)),
+  createdAt: DateTime.utc(
+    2026,
+    9,
+    8,
+    12,
+    id.length,
+    id.codeUnitAt(id.length - 1),
+  ),
 );
 
 void main() {
@@ -67,7 +77,10 @@ void main() {
     test('an answer to a reply that is gone surfaces instead of vanishing', () {
       // Moderation can hide one row out from under another. Losing somebody
       // else's words to that is worse than a stray indent.
-      final ordered = threadOrder([reply('a'), reply('z', parent: 'missing', depth: 1)]);
+      final ordered = threadOrder([
+        reply('a'),
+        reply('z', parent: 'missing', depth: 1),
+      ]);
       expect(ordered.map((r) => r.id), containsAll(['a', 'z']));
       expect(ordered.length, 2);
     });
@@ -86,28 +99,50 @@ void main() {
 
   group('votes', () {
     test('a take carries both directions and how this reader voted', () {
-      final take = Take.fromRow({
-        'id': 'r1',
-        'user_id': 'u1',
-        'appearance_id': 'a1',
-        'match_id': 'm1',
-        'player_id': 'p1',
-        'club_id': '3604',
-        'supporter_club_id': '3592',
-        'genel_puan': 7.5,
-        'body': 'iyiydi',
-        'like_count': 14,
-        'dislike_count': 9,
-        'reply_count': 4,
-        'created_at': '2026-09-06T18:00:00Z',
-        'edited_at': null,
-        'profiles': {'username': 'deniz_1903'},
-      }, currentUserId: 'u2', myVotes: {'r1': -1});
+      final take = Take.fromRow(
+        {
+          'id': 'r1',
+          'user_id': 'u1',
+          'appearance_id': 'a1',
+          'match_id': 'm1',
+          'player_id': 'p1',
+          'club_id': '3604',
+          'supporter_club_id': '3592',
+          'genel_puan': 7.5,
+          'body': 'iyiydi',
+          'like_count': 14,
+          'dislike_count': 9,
+          'reply_count': 4,
+          'created_at': '2026-09-06T18:00:00Z',
+          'edited_at': null,
+          'profiles': {'username': 'deniz_1903'},
+        },
+        currentUserId: 'u2',
+        myVotes: {'r1': -1},
+      );
       expect(take.likeCount, 14);
       expect(take.dislikeCount, 9);
       expect(take.replyCount, 4);
       expect(take.dislikedByMe, isTrue);
       expect(take.likedByMe, isFalse);
+    });
+
+    test('tapping a direction flips the public counts immediately', () {
+      expect(applyVote(likes: 3, dislikes: 1, mine: 0, direction: 1), (
+        likes: 4,
+        dislikes: 1,
+        mine: 1,
+      ));
+      expect(applyVote(likes: 4, dislikes: 1, mine: 1, direction: 1), (
+        likes: 3,
+        dislikes: 1,
+        mine: 0,
+      ));
+      expect(applyVote(likes: 4, dislikes: 1, mine: 1, direction: -1), (
+        likes: 3,
+        dislikes: 2,
+        mine: -1,
+      ));
     });
 
     test('a buried take sinks below a quiet one in the feed ranking', () {
@@ -129,9 +164,60 @@ void main() {
       final quiet = TakeItem(at(likes: 0, dislikes: 0));
       expect(buried.weight, lessThan(quiet.weight));
     });
+
+    testWidgets('a vote paints before the server answers', (tester) async {
+      final gate = Completer<void>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: VoteBar(
+              likeCount: 2,
+              dislikeCount: 1,
+              myVote: 0,
+              onVote: (_) => gate.future,
+            ),
+          ),
+        ),
+      );
+      expect(find.byIcon(Icons.arrow_upward_outlined), findsOneWidget);
+      await tester.tap(find.byKey(const Key('voteUp')));
+      await tester.pump();
+      expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      gate.complete();
+      await tester.pump();
+    });
+
+    testWidgets('a failed vote rolls the arrows back', (tester) async {
+      final gate = Completer<void>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: VoteBar(
+              likeCount: 0,
+              dislikeCount: 0,
+              myVote: 0,
+              onVote: (_) async {
+                await gate.future;
+                throw Exception('offline');
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const Key('voteUp')));
+      await tester.pump();
+      expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
+      gate.complete();
+      await tester.pump();
+      expect(find.byIcon(Icons.arrow_upward_outlined), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 
-  testWidgets('the Sözler tab shows written takes and nothing else', (tester) async {
+  testWidgets('the Sözler tab shows written takes and nothing else', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -150,7 +236,7 @@ void main() {
 
     await tester.pumpWidget(JuriApp(repository: repo, user: user));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(Tr.t('posts')).last);
+    await openTab(tester, Tr.t('posts'));
     await tester.pumpAndSettle();
 
     expect(find.text('Maçın adamıydı.'), findsOneWidget);
@@ -179,7 +265,7 @@ void main() {
       Tr.t('profile'),
       Tr.t('home'),
     ]) {
-      await tester.tap(find.text(tab).last);
+      await openTab(tester, tab);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'tab $tab overflowed');
     }

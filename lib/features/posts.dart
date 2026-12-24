@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
 import '../app/scope.dart';
 import '../core/theme.dart';
-import '../data/feed_models.dart';
 import '../l10n/strings.dart';
 import '../shared/widgets.dart';
 import 'feed.dart';
+import 'match_posts.dart';
+import 'search.dart';
 
 /// Which slice of the ground a reader is listening to.
 enum PostScope { all, myClub, mine }
 
 /// Nothing but what people said.
 ///
-/// The feed mixes takes with moments, prompts, polls and editorial, which is
-/// what makes it a landing page and also what makes it busy. This surface is
-/// the other half of that trade: one kind of card, newest first, so a reader
-/// who came to read opinions is not scrolling past furniture to find them.
+/// Akış is the league's furniture. This surface is the other half of that
+/// trade: one kind of card, newest first, and the button that writes the next
+/// one. A reader who came to read opinions is not scrolling past scorers to
+/// find them.
 class PostsScreen extends StatefulWidget {
   const PostsScreen({super.key});
   @override
@@ -34,27 +35,44 @@ class _PostsScreenState extends State<PostsScreen> {
         if (switch (scope) {
           PostScope.all => true,
           PostScope.mine => take.mine,
-          PostScope.myClub =>
-            take.clubId == club || take.authorClubId == club,
+          PostScope.myClub => take.clubId == club || take.authorClubId == club,
         })
           take,
     ];
 
+    final matches = visibleMatchTakes(context)
+        .where(
+          (r) => switch (scope) {
+            PostScope.all => true,
+            PostScope.mine => r.mine || r.userId == 'local-user',
+            PostScope.myClub =>
+              r.supporterClubId == club ||
+                  app.repository.match(r.matchId)?.homeClubId == club ||
+                  app.repository.match(r.matchId)?.awayClubId == club,
+          },
+        )
+        .toList();
+    final entries = <({DateTime at, Widget card})>[
+      for (final t in posts)
+        (at: t.updatedAt, card: TakeCard(take: t, key: Key('post-${t.id}'))),
+      for (final r in matches)
+        (
+          at: r.editedAt ?? r.createdAt,
+          card: MatchTakeCard(rating: r, key: Key('match-post-${r.id}')),
+        ),
+    ]..sort((a, b) => b.at.compareTo(a.at));
     final body = CustomScrollView(
       key: const PageStorageKey('posts'),
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
           sliver: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Eyebrow(
-                  Tr.t('posts').toUpperCase(),
-                  color: JuriTheme.gold,
-                ),
+                Eyebrow(Tr.t('posts').toUpperCase(), color: JuriTheme.gold),
                 const SizedBox(height: 14),
-                Headline(Tr.t('postsTitle'), size: 50),
+                Headline(Tr.t('postsTitle'), size: 32),
                 const SizedBox(height: 12),
                 Text(
                   Tr.t('postsBody'),
@@ -75,13 +93,11 @@ class _PostsScreenState extends State<PostsScreen> {
                           padding: const EdgeInsets.only(right: 8),
                           child: ChoiceChip(
                             key: Key('postScope-${option.name}'),
-                            label: Text(
-                              switch (option) {
-                                PostScope.all => Tr.t('postsAll'),
-                                PostScope.myClub => Tr.t('postsMyClub'),
-                                PostScope.mine => Tr.t('postsMine'),
-                              },
-                            ),
+                            label: Text(switch (option) {
+                              PostScope.all => Tr.t('postsAll'),
+                              PostScope.myClub => Tr.t('postsMyClub'),
+                              PostScope.mine => Tr.t('postsMine'),
+                            }),
                             selected: scope == option,
                             onSelected: (_) {
                               app.tick();
@@ -93,6 +109,15 @@ class _PostsScreenState extends State<PostsScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
+                if (remote == null && app.feed.takesAreLocalOnly)
+                  Text(
+                    Tr.t('feedLocalNote'),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      height: 1.5,
+                      color: JuriTheme.muted,
+                    ),
+                  ),
                 if (remote?.failureKey != null)
                   Text(
                     Tr.t(remote!.failureKey!),
@@ -106,7 +131,7 @@ class _PostsScreenState extends State<PostsScreen> {
             ),
           ),
         ),
-        if (posts.isEmpty)
+        if (entries.isEmpty)
           SliverToBoxAdapter(
             child: EmptyView(
               title: Tr.t('postsEmpty'),
@@ -116,21 +141,22 @@ class _PostsScreenState extends State<PostsScreen> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
           sliver: SliverList.separated(
-            itemCount: posts.length,
+            itemCount: entries.length,
             separatorBuilder: (_, _) => const SizedBox(height: 14),
-            itemBuilder: (context, i) =>
-                TakeCard(take: posts[i], key: Key('post-${posts[i].id}')),
+            itemBuilder: (context, i) => entries[i].card,
           ),
         ),
       ],
     );
 
-    if (remote == null) return body;
-    return RefreshIndicator(
-      color: JuriTheme.gold,
-      backgroundColor: JuriTheme.surface,
-      onRefresh: () => remote.refresh(),
-      child: body,
-    );
+    final idle = remote == null
+        ? body
+        : RefreshIndicator(
+            color: JuriTheme.gold,
+            backgroundColor: JuriTheme.surface,
+            onRefresh: () => remote.refresh(),
+            child: body,
+          );
+    return ExploreSearch(idle: idle);
   }
 }

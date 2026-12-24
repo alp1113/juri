@@ -21,8 +21,9 @@ class AttributeInsight {
   });
 
   bool get published => community.published;
-  double get fill =>
-      published && community.mean != null ? (community.mean! / 10).clamp(0, 1) : 0;
+  double get fill => published && community.mean != null
+      ? (community.mean! / 10).clamp(0, 1)
+      : 0;
 
   /// The reader's own score on the same 0–1 scale, or null where they never
   /// rated this attribute. Kept separate from [fill] so the radar can plot
@@ -101,7 +102,9 @@ class AttributeAnalysisBoard extends StatelessWidget {
           const SizedBox(height: 16),
           for (var i = 0; i < insights.length; i += 2)
             Padding(
-              padding: EdgeInsets.only(bottom: i + 2 < insights.length ? 10 : 0),
+              padding: EdgeInsets.only(
+                bottom: i + 2 < insights.length ? 10 : 0,
+              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -307,11 +310,7 @@ class _Bar extends StatelessWidget {
   final double fill;
   final Color color;
   final Duration duration;
-  const _Bar({
-    required this.fill,
-    required this.color,
-    required this.duration,
-  });
+  const _Bar({required this.fill, required this.color, required this.duration});
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
@@ -413,10 +412,7 @@ class _RadarPainter extends CustomPainter {
       _series(canvas, center, radius, n, personalValues, accent, primary: true);
     } else {
       final ghost = _polygon(center, radius * .48, n);
-      canvas.drawPath(
-        ghost,
-        Paint()..color = accent.withValues(alpha: .07),
-      );
+      canvas.drawPath(ghost, Paint()..color = accent.withValues(alpha: .07));
       _dash(
         canvas,
         ghost,
@@ -445,9 +441,7 @@ class _RadarPainter extends CustomPainter {
     Color color, {
     required bool primary,
   }) {
-    final ready = [
-      for (var i = 0; i < n; i++) (source[i] ?? 0) * progress,
-    ];
+    final ready = [for (var i = 0; i < n; i++) (source[i] ?? 0) * progress];
     final path = _valuePath(center, radius, ready, n);
     if (primary) {
       canvas.drawPath(
@@ -540,7 +534,10 @@ class _RadarPainter extends CustomPainter {
     for (final metric in path.computeMetrics()) {
       var d = 0.0;
       while (d < metric.length) {
-        canvas.drawPath(metric.extractPath(d, math.min(d + 4, metric.length)), paint);
+        canvas.drawPath(
+          metric.extractPath(d, math.min(d + 4, metric.length)),
+          paint,
+        );
         d += 9;
       }
     }
@@ -568,7 +565,9 @@ class _RadarPainter extends CustomPainter {
 
 String _radarLabel(AttributeDef attribute) {
   final first = attribute.label.split(' ').first;
-  return first.length > 6 ? '${first.substring(0, 5).toUpperCase()}.' : first.toUpperCase();
+  return first.length > 6
+      ? '${first.substring(0, 5).toUpperCase()}.'
+      : first.toUpperCase();
 }
 
 IconData _iconFor(String key) => switch (key) {
@@ -586,5 +585,25 @@ IconData _iconFor(String key) => switch (key) {
   'hava_toplari' => Icons.keyboard_double_arrow_up,
   'bire_bir' => Icons.person_outline,
   'alan_kontrolu' => Icons.radar_outlined,
+  'mac_plani' => Icons.architecture,
+  'kadro_tercihi' => Icons.groups_outlined,
+  'hucum_organizasyonu' => Icons.north_east,
+  'savunma_organizasyonu' => Icons.shield_outlined,
+  'gecis_oyunu' => Icons.swap_horiz,
+  'duran_top_organizasyonu' => Icons.flag_outlined,
+  'oyuncu_degisiklikleri' => Icons.swap_vert,
+  'taktiksel_esneklik' => Icons.alt_route,
+  'takimi_hazirlama' => Icons.fitness_center,
+  'oyunculardan_verim' => Icons.trending_up,
+  'sportif_planlama' => Icons.account_tree_outlined,
+  'kadro_yapilanmasi' => Icons.grid_view_outlined,
+  'teknik_ekip_yonetimi' => Icons.manage_accounts_outlined,
+  'mali_yonetim' => Icons.account_balance_outlined,
+  'kurumsal_yonetim' => Icons.apartment_outlined,
+  'seffaflik' => Icons.visibility_outlined,
+  'taraftar_iletisimi' => Icons.forum_outlined,
+  'kulubu_temsil' => Icons.badge_outlined,
+  'uzun_vadeli_gelisim' => Icons.park_outlined,
+  'kriz_yonetimi' => Icons.warning_amber_outlined,
   _ => Icons.circle_outlined,
 };

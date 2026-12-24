@@ -5,7 +5,7 @@ abstract final class JuriTheme {
       surface = Color(0xFF1B1E1C),
       elevated = Color(0xFF252924),
       ink = Color(0xFFF4F2E8),
-      muted = Color(0xFF92978F),
+      muted = Color(0xFFB0B6AC),
       gold = Color(0xFFDCC58C),
       line = Color(0xFF30352F);
   static Color clubColor(String id) => switch (id) {
@@ -62,7 +62,15 @@ abstract final class JuriTheme {
     chipTheme: ChipThemeData(
       backgroundColor: surface,
       selectedColor: gold,
-      labelStyle: const TextStyle(fontSize: 12),
+      labelStyle: WidgetStateTextStyle.resolveWith(
+        (states) => TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: states.contains(WidgetState.selected) ? background : ink,
+        ),
+      ),
+      checkmarkColor: background,
+      secondaryLabelStyle: const TextStyle(color: background),
       side: BorderSide.none,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     ),

@@ -1,3 +1,8 @@
+import 'auth.dart';
+import 'poll.dart';
+import 'community_actions.dart';
+import 'sharing.dart';
+import 'match_posts.dart';
 import 'package:flutter/material.dart';
 import '../app/scope.dart';
 import '../core/theme.dart';
@@ -11,16 +16,17 @@ import 'discovery.dart';
 import 'editorial.dart';
 import 'matches.dart';
 import 'performance.dart';
+import 'rating.dart';
+import 'supporter.dart';
 import 'take.dart';
 import 'thread.dart';
 
 /// The feed is the home surface.
 ///
-/// Three things share the scroll: moments the fixture data can prove, takes
-/// the reader has written, and the league's own editorial furniture. There
-/// are no invented supporters here — the app does not caption fabricated
-/// content as real anywhere else, and the most visible screen is the worst
-/// place to start.
+/// What the fixture data can prove shares the scroll with the league's own
+/// editorial furniture: hat-tricks, scorers, standings, the next round.
+/// Written takes live on Sözler, so this page never asks you to read opinions
+/// to find out who scored.
 class FeedScreen extends StatefulWidget {
   final VoidCallback onRankings, onClubs;
   const FeedScreen({
@@ -94,34 +100,17 @@ class _FeedScreenState extends State<FeedScreen> {
                   const DemoBanner(),
                   const SizedBox(height: 16),
                 ],
-                // The hero used to run a 54pt headline and a subtitle above a
-                // compose button and a filter row, which is most of a phone
-                // screen before the first card. The logo above already says
-                // where you are, so this keeps one line of orientation and
-                // gives the space back to the feed.
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Eyebrow(Tr.t('leagueVoice'), color: JuriTheme.gold),
-                          const SizedBox(height: 6),
-                          Text(
-                            Tr.t('feedSubtitle'),
-                            style: const TextStyle(
-                              color: JuriTheme.muted,
-                              fontSize: 12,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const ComposeTakeButton(),
-                  ],
+                // The logo above already says where you are, so this keeps one
+                // line of orientation and gives the space back to the feed.
+                Eyebrow(Tr.t('leagueVoice'), color: JuriTheme.gold),
+                const SizedBox(height: 6),
+                Text(
+                  Tr.t('feedSubtitle'),
+                  style: const TextStyle(
+                    color: JuriTheme.muted,
+                    fontSize: 12,
+                    height: 1.4,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 _Filters(
@@ -131,17 +120,8 @@ class _FeedScreenState extends State<FeedScreen> {
                     setState(() => filter = f);
                   },
                 ),
-                const SizedBox(height: 12),
-                if (remote == null && scope.feed.takesAreLocalOnly)
-                  Text(
-                    Tr.t('feedLocalNote'),
-                    style: const TextStyle(
-                      fontSize: 11,
-                      height: 1.5,
-                      color: JuriTheme.muted,
-                    ),
-                  ),
-                if (remote?.failureKey != null)
+                if (remote?.failureKey != null) ...[
+                  const SizedBox(height: 12),
                   Text(
                     Tr.t(remote!.failureKey!),
                     style: const TextStyle(
@@ -150,10 +130,18 @@ class _FeedScreenState extends State<FeedScreen> {
                       color: JuriTheme.gold,
                     ),
                   ),
+                ],
               ],
             ),
           ),
         ),
+        if (visibleMatchTakes(context).isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+            sliver: SliverToBoxAdapter(
+              child: MatchTakeCard(rating: visibleMatchTakes(context).first),
+            ),
+          ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
           sliver: SliverList.separated(
@@ -180,16 +168,15 @@ class _FeedScreenState extends State<FeedScreen> {
       key: Key('feed-${item.id}'),
     ),
     PromptItem() => _PromptCard(prompt: item, key: Key('feed-${item.id}')),
-    PollItem() => _PollCard(poll: item, key: Key('feed-${item.id}')),
+    PollItem() => CommunityPoll(poll: item, key: Key('feed-${item.id}')),
     EditorialItem(:final kind) => _editorial(kind),
   };
 
   Widget _editorial(EditorialKind kind) {
     final match = spotlightMatch(context);
     return switch (kind) {
-      EditorialKind.spotlight => match == null
-          ? const SizedBox.shrink()
-          : SpotlightCard(match: match),
+      EditorialKind.spotlight =>
+        match == null ? const SizedBox.shrink() : SpotlightCard(match: match),
       EditorialKind.fixtures => const FixturesBlock(),
       EditorialKind.scorers => const ScorersBlock(),
       EditorialKind.standings => StandingsBlock(onClubs: widget.onClubs),
@@ -288,6 +275,7 @@ class TakeCard extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final author = repo.club(take.authorClubId);
+    final me = scope.accounts?.profile;
     final opponent = repo.club(match.opponentOf(take.clubId));
     return Pressable(
       onTap: () => showThreadLink
@@ -307,13 +295,41 @@ class TakeCard extends StatelessWidget {
                 ClubBadge(author, size: 26),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Eyebrow(
-                    take.mine
-                        ? Tr.t('yourTake')
-                        : '${take.authorName ?? '?'} · '
+                  // Your own byline is a link too, when there is an account
+                  // behind it: the page a stranger reads about you is the one
+                  // page you have the most reason to look at.
+                  child: take.mine
+                      ? (me == null
+                            ? Eyebrow(Tr.t('yourTake'), color: JuriTheme.gold)
+                            : SupporterLink(
+                                key: Key('takeAuthor-${take.id}'),
+                                userId: me.id,
+                                name: Tr.t('yourTake'),
+                                clubId: me.clubId,
+                                style: const TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.8,
+                                  color: JuriTheme.gold,
+                                ),
+                              ))
+                      // Somebody else's name is the way into their record:
+                      // everything a supporter has said is public, so the
+                      // byline is a link rather than a label.
+                      : SupporterLink(
+                          key: Key('takeAuthor-${take.id}'),
+                          userId: take.authorId,
+                          name:
+                              '${take.authorName ?? '?'} · '
                               '${author.name} ${Tr.t('takeBy')}',
-                    color: JuriTheme.gold,
-                  ),
+                          clubId: take.authorClubId,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.8,
+                            color: JuriTheme.gold,
+                          ),
+                        ),
                 ),
                 Text(
                   formatMatchDate(take.updatedAt),
@@ -322,10 +338,7 @@ class TakeCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
-            Text(
-              take.body,
-              style: const TextStyle(fontSize: 15, height: 1.5),
-            ),
+            Text(take.body, style: const TextStyle(fontSize: 15, height: 1.5)),
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(10),
@@ -377,7 +390,26 @@ class TakeCard extends StatelessWidget {
                 // Voting on your own take would be applauding yourself, so the
                 // arrows only appear on somebody else's.
                 if (!take.mine) _TakeVotes(take: take),
-                if (showThreadLink) _ReplyLink(take: take, thread: () => openThread(context, take)),
+                if (showThreadLink)
+                  _ReplyLink(
+                    take: take,
+                    thread: () => openThread(context, take),
+                  ),
+                IconButton(
+                  tooltip: 'Paylaş',
+                  icon: const Icon(Icons.ios_share, size: 18),
+                  onPressed: () => showVerdictShare(
+                    context,
+                    title: player.name,
+                    subtitle:
+                        '${repo.club(match.homeClubId).shortName} ${match.result} ${repo.club(match.awayClubId).shortName} · ${formatMatchDate(match.kickoff)}',
+                    path: '/appearance/${appearance.id}',
+                    verdict:
+                        '${formatScore(take.score)} / 10 · Taraftarın puanı',
+                    body: take.body,
+                    supporter: '${repo.club(take.authorClubId).name} tribünü',
+                  ),
+                ),
                 const Spacer(),
                 if (take.mine)
                   TextButton(
@@ -392,7 +424,11 @@ class TakeCard extends StatelessWidget {
                   _TakeMenu(take: take),
               ],
             ),
-            if (!take.published)
+            if (take.locallyUnpublished(
+              hasServer: scope.remote != null,
+              publishFailed:
+                  scope.remote?.publishFailed(take.appearanceId) ?? false,
+            ))
               Text(
                 Tr.t('localPreview'),
                 style: const TextStyle(fontSize: 10, color: JuriTheme.muted),
@@ -440,11 +476,14 @@ class _TakeVotes extends StatelessWidget {
       dislikeCount: take.dislikeCount,
       myVote: take.myVote,
       onVote: (v) async {
+        if (!await ensureContributor(context) || !context.mounted) return;
+        final remote = AppScope.of(context).remote!;
+        scope.tick();
         try {
           await remote.voteOnTake(take, v);
-          scope.tick();
         } catch (_) {
           if (context.mounted) showSaveError(context);
+          rethrow;
         }
       },
     );
@@ -564,7 +603,7 @@ class _MomentCard extends StatelessWidget {
                 if (appearance != null && appearance.reviewPermitted)
                   TextButton(
                     key: Key('rateMoment-${appearance.id}'),
-                    onPressed: () => openTakeComposer(context, appearance),
+                    onPressed: () => openRating(context, appearance),
                     child: Text(
                       Tr.t('rateThisPlayer'),
                       style: const TextStyle(fontSize: 11),
@@ -674,104 +713,6 @@ class _PromptCard extends StatelessWidget {
   }
 }
 
-/// Man of the match over the players the fixture data puts on the scoresheet.
-/// The vote is stored on this device and the card says so; there is nobody to
-/// send it to yet, and a tally nobody contributed to would be a lie.
-class _PollCard extends StatelessWidget {
-  final PollItem poll;
-  const _PollCard({super.key, required this.poll});
-
-  @override
-  Widget build(BuildContext context) {
-    final scope = AppScope.of(context);
-    final repo = scope.repository;
-    final match = repo.match(poll.matchId);
-    if (match == null) return const SizedBox.shrink();
-    final home = repo.club(match.homeClubId);
-    final away = repo.club(match.awayClubId);
-    final chosen = scope.user.voteFor(poll.matchId);
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: JuriTheme.surface,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Eyebrow(Tr.t('pollTitle'), color: JuriTheme.gold)),
-              Text(
-                '${home.shortName} ${match.result} ${away.shortName}',
-                style: const TextStyle(fontSize: 11, color: JuriTheme.muted),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            Tr.t('pollBody'),
-            style: const TextStyle(fontSize: 12, color: JuriTheme.muted),
-          ),
-          const SizedBox(height: 12),
-          for (final id in poll.candidateIds)
-            if (repo.player(id) != null)
-              _option(context, repo.player(id)!, chosen),
-          const SizedBox(height: 8),
-          Text(
-            chosen == null ? Tr.t('pollLocal') : '${Tr.t('pollVoted')} ${Tr.t('pollLocal')}',
-            style: const TextStyle(fontSize: 10, color: JuriTheme.muted, height: 1.4),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _option(BuildContext context, Player player, String? chosen) {
-    final scope = AppScope.of(context);
-    final selected = chosen == player.id;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Pressable(
-        key: Key('vote-${poll.matchId}-${player.id}'),
-        onTap: () async {
-          try {
-            await scope.user.vote(poll.matchId, player.id);
-            scope.tick();
-          } catch (_) {
-            if (context.mounted) showSaveError(context);
-          }
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: BoxDecoration(
-            color: selected ? JuriTheme.gold : JuriTheme.elevated,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  player.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? JuriTheme.background : JuriTheme.ink,
-                  ),
-                ),
-              ),
-              if (selected)
-                const Icon(Icons.check, size: 16, color: JuriTheme.background),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Report and block, required of anything carrying other people's words.
 class _TakeMenu extends StatelessWidget {
   final Take take;
@@ -793,12 +734,11 @@ class _TakeMenu extends StatelessWidget {
         final messenger = ScaffoldMessenger.of(context);
         try {
           if (choice == 'report') {
-            await remote.report(take.id, Tr.t('reportReason'));
-            messenger.showSnackBar(
-              SnackBar(content: Text(Tr.t('reportSent'))),
-            );
+            await reportContent(context, take.id, 'review');
+            messenger.showSnackBar(SnackBar(content: Text(Tr.t('reportSent'))));
           } else {
-            await remote.block(take.authorId);
+            if (!await ensureContributor(context) || !context.mounted) return;
+            await AppScope.of(context).remote!.block(take.authorId);
             messenger.showSnackBar(SnackBar(content: Text(Tr.t('blockSent'))));
           }
         } catch (_) {

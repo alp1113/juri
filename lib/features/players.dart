@@ -51,60 +51,21 @@ class PlayerScreen extends StatelessWidget {
       body: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
-            child: SizedBox(
-              height: 430,
-              child: Stack(
-                fit: StackFit.expand,
+            child: ProfileHero(
+              clubId: player.clubId,
+              heroTag: 'player-${player.id}',
+              portrait: Portrait(player),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        center: const Alignment(.4, -.3),
-                        radius: 1,
-                        colors: [
-                          JuriTheme.clubColor(player.clubId).withValues(alpha: .2),
-                          JuriTheme.background,
-                        ],
-                      ),
-                    ),
+                  Eyebrow(
+                    '${club.name.toUpperCase()} · ${player.position ?? '—'}',
+                    color: JuriTheme.gold,
                   ),
-                  Positioned(
-                    right: -10,
-                    top: 75,
-                    width: 290,
-                    height: 340,
-                    child: Hero(
-                      tag: 'player-${player.id}',
-                      child: ShaderMask(
-                        shaderCallback: (r) => const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Colors.white, Colors.white, Colors.transparent],
-                          stops: [0, .55, 1],
-                        ).createShader(r),
-                        blendMode: BlendMode.dstIn,
-                        child: Portrait(player),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 24,
-                    right: 24,
-                    bottom: 0,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Eyebrow(
-                          '${club.name.toUpperCase()} · ${player.position ?? '—'}',
-                          color: JuriTheme.gold,
-                        ),
-                        const SizedBox(height: 12),
-                        Headline(
-                          player.name.replaceFirst(' ', '\n').toUpperCase(),
-                          size: 58,
-                        ),
-                      ],
-                    ),
+                  const SizedBox(height: 12),
+                  Headline(
+                    player.name.replaceFirst(' ', '\n').toUpperCase(),
+                    size: 58,
                   ),
                 ],
               ),
@@ -133,7 +94,10 @@ class PlayerScreen extends StatelessWidget {
                       children: [
                         Eyebrow(Tr.t('seasonRecord'), color: JuriTheme.gold),
                         const SizedBox(height: 14),
-                        SeasonRecordRow(key: const Key('seasonRecord'), record: record),
+                        SeasonRecordRow(
+                          key: const Key('seasonRecord'),
+                          record: record,
+                        ),
                         const SizedBox(height: 18),
                         DualScoreCard(
                           genel: season.ready
@@ -239,7 +203,8 @@ class PlayerScreen extends StatelessWidget {
                     AttributeAnalysisBoard(
                       accent: JuriTheme.clubColor(player.clubId),
                       insights: [
-                        for (final attr in appearances.first.template.attributes)
+                        for (final attr
+                            in appearances.first.template.attributes)
                           AttributeInsight(
                             attribute: attr,
                             community:
@@ -376,7 +341,8 @@ class PlayerScreen extends StatelessWidget {
           appearanceStatus(appearance),
           if (scores.genel.published)
             '${Tr.t('genelSkor')} ${scores.genel.displayAverage}',
-          if (own != null) '${Tr.t('yourRating')} ${formatScore(own.genelPuan)}',
+          if (own != null)
+            '${Tr.t('yourRating')} ${formatScore(own.genelPuan)}',
         ].join(' · '),
       ),
       onTap: () => match.reviewsOpen && appearance.reviewPermitted

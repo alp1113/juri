@@ -55,7 +55,7 @@ def main() -> int:
         help="Existing app.json used to map clubs and players.",
     )
     parser.add_argument("--out", default="data/matches.json", type=Path)
-    parser.add_argument("--delay", type=float, default=0.6)
+    parser.add_argument("--delay", type=float, default=2.0)
     parser.add_argument("--skip-lineups", action="store_true")
     parser.add_argument(
         "--weekends",

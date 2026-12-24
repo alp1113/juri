@@ -10,6 +10,9 @@ set -euo pipefail
 
 REMOTE="${1:?usage: deploy_web.sh <git-remote-url> [repo-name]}"
 REPO="${2:-$(basename "$REMOTE" .git)}"
+# Shown on the terms and KVKK page, which is not honest without one. This
+# address becomes public.
+: "${CONTACT_EMAIL:?set CONTACT_EMAIL to the address users can write to}"
 
 STAMP="$(date -u +%Y-%m-%d\ %H:%M)"
 echo "==> building for /$REPO/  (stamp: $STAMP)"
@@ -20,6 +23,7 @@ echo "==> building for /$REPO/  (stamp: $STAMP)"
 # production rules; no source change, nothing to remember.
 flutter build web --release --base-href "/$REPO/" \
   --dart-define=BUILD_STAMP="$STAMP" \
+  --dart-define=CONTACT_EMAIL="$CONTACT_EMAIL" \
   --dart-define=PILOT_MODE=true
 
 # GitHub Pages runs Jekyll by default, which silently drops files and folders

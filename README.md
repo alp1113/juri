@@ -19,17 +19,40 @@ The project includes native iOS and Android targets, plus a Flutter web target f
 - Up and down votes on takes and on replies, both counts public, second tap clears. A buried take sinks in the feed ranking.
 - Club selection with all 18 real badges, animated selection and persistent supporter identity that can be corrected later.
 - Editorial home driven by the data itself: your club's latest fixture as the spotlight, the season's top scorers, the standings.
-- All 617 players, club profiles, grouped squads, stadium details and career records.
+- All 618 players, club profiles, grouped squads, stadium details and career records.
 - Player profiles with source photos, hero transitions, age, nationality, registration name, market value, season goals and assists.
-- Match pages for the 34 scraped Süper Lig fixtures: a club-tinted scoreboard, a two-sided event timeline, and a team sheet split by club — starting XI grouped into keeper/defence/midfield/attack, confirmed substitutes, and an unconfirmed bench — with goal, assist and card markers per player.
+- Match pages for the 54 scraped Süper Lig fixtures (45 finished, 9 upcoming): a club-tinted scoreboard, a two-sided event timeline, and a team sheet split by club — starting XI grouped into keeper/defence/midfield/attack, confirmed substitutes, and an unconfirmed bench — with goal, assist and card markers per player.
 - Every club badge in the app is a link to that club's page, except where a tap already means something else (picking a club in onboarding, a dropdown, or the club's own page).
 - Tactile 1–10 ratings in half-point steps across ten role-aware attributes, saved on device and editable in place.
 - Community aggregation with published/withheld/low-sample states, club-vs-general splits, per-club spells and a rating distribution under every average.
 - A personal ranking that stands in for the community board until real ratings exist.
+- **Match ratings**: a 1–10 verdict on the fixture itself, separate from the eleven verdicts on the players in it, with an optional reason. The match page carries the crowd's score, each stand's score beside it, and the gap between the two.
+- **Coach ratings**, one per club per fixture: ten attributes fans can actually see (maç planı, kadro tercihi, changes vs in-game flexibility, visible readiness) plus an independent Genel Puan. The match record names the responsible coach, so a touchline ban does not hand the score to an assistant; interim spells are flagged. Trabzonspor's 2026–27 window is Fatih Tekke until 1 September, then Hüseyin Çimşir as interim. Gaziantep's is Mirel Rădoi until 1 September, then Orhan Ak from the 4 September signing.
+- **President ratings** as season-long assessments of **Başkan ve Yönetim**: ten stewardship attributes, Mali Yönetim skippable when fans have no information, one editable review per term so a mid-season change never blends two administrations, and a headline that is this season only — not a career average. Publication depends on how many people have spoken, not on a three-match floor.
+- **A match ranking in the Sıralama tab**, alongside the player one: the season's fixtures ordered by what the ground made of them, filterable to one stand, falling back to your own scores until a crowd clears the thresholds.
+- **Public supporter profiles**: every account has a page every other account can read — their badge, how many verdicts they have given and how generous they are, a showcase of the players they rate highest and the matches they thought were worth watching, and the record of what they actually said. Every username in the app is a link to one, and a directory finds the rest.
 - A statistics section where every group pairs what the fixture data can count with what only supporters can judge: eleven counted boards (goals, assists, contributions, impact off the bench, yellows, reds, cards per 90, minutes, starts, clean sheets, goals conceded per 90) beside fourteen rated ones (passing, duels, defensive work, effort, composure, shot-stopping and the rest). Filterable by club, tied ranks shared rather than invented, and a board that separates nobody says so.
 - Turkish-normalized player/club search; club, position, age and market-value filters.
 - Higher/Lower game with missing-value and tie exclusion, streaks and persistent best score.
 - Local supporter profile, haptic preference and a full local-data reset.
+
+## Two things to rate, one thing to read
+
+A player rating and a match rating answer different questions — *how did he play* and *was that worth watching* — so they are different records, not one record with a nullable player. They keep the same shape everywhere it matters: half-point steps, the supporter badge snapshotted at the moment of writing, the same publishing threshold before a score is shown, the same distribution bars under the average, and the same save-locally-then-push path. A supporter learns one rating flow, not two.
+
+The match score is split by stand for the reason the whole product exists: a 1–0 reads very differently from the two ends of a ground, and averaging that away loses the argument. Where both stands have cleared the threshold, the card says how far apart they landed.
+
+The two rankings are not the same list and are not meant to be. The league table ranks results; the match board ranks the ninety minutes. A goalless draw between two title contenders can be the worst match of the season and still be a fine result.
+
+## Profiles
+
+A profile here is not a bio. It is a record of verdicts — which performances somebody rated, which fixtures they thought were worth watching, and which of those they were willing to explain. That is the only thing worth showing a stranger, so it is the only thing a profile carries.
+
+The reader's own profile renders through **exactly the widget a visitor sees**, with settings and sign-out passed in as a footer. The two cannot drift apart, and a supporter comparing themselves with somebody else does not have to translate between two layouts.
+
+Showcases rank on the mean rather than a single high score, and a tie goes to the player somebody has watched more often: one 10 given on a whim should not outrank four 9s.
+
+The `ProfileDirectory` boundary is separate from `AccountGateway` on purpose — one is about *being* somebody, the other about looking somebody up. A build with no server has neither, and the profile screen falls back to the record on the device.
 
 ## The feed
 
@@ -59,7 +82,7 @@ Eleven moment kinds are derived: hat-trick, comeback, late winner, red card, rou
 
 Two rules keep them from lying:
 
-- **A comeback or a late winner needs a scoreline the events can rebuild.** Four of the thirty-four scraped fixtures publish fewer goal events than their own result, so replaying their events would invent a match that never happened. Those fixtures get no running-score moment. Own goals are credited to the opponent, which is how the source folds them into the score.
+- **A comeback or a late winner needs a scoreline the events can rebuild.** Five of the forty-five finished fixtures publish fewer goal events than their own result, so replaying their events would invent a match that never happened. Those fixtures get no running-score moment. Own goals are credited to the opponent, which is how the source folds them into the score.
 - **One moment per player per fixture, and at most three per fixture.** A brace that was also somebody's first goal of the season is one story; the stronger claim wins. Without the per-fixture cap a seven-goal game would push a whole round off the screen.
 
 ### Ranking
@@ -70,7 +93,7 @@ A pure function over a heterogeneous list, so it is testable without a widget: `
 
 No follows, no direct messages, no images, no free-standing text posts — the brief keeps profiles football-centric (§27) and the feed has to match.
 
-Replies were held back for a long time on the reasoning that Turkish football is tribal, takes are aimed at named individuals, and threaded argument is where that becomes a moderation and legal problem. They are in now, and that reasoning did not stop being true — it became the specification. A reply is a row under the same RLS as a take: hidden by moderation or written by somebody you blocked means it is not there, the supporter badge is snapshotted and unforgeable, and `reports` and `blocks` cover replies through the same paths. **The report queue still has nobody reading it**, which is the gap that matters before this is public, not the absence of the feature.
+Replies were held back for a long time on the reasoning that Turkish football is tribal, takes are aimed at named individuals, and threaded argument is where that becomes a moderation and legal problem. They are in now, and that reasoning did not stop being true — it became the specification. A reply is a row under the same RLS as a take: hidden by moderation or written by somebody you blocked means it is not there, the supporter badge is snapshotted and unforgeable, and `reports` and `blocks` cover replies through the same paths. **The private moderator queue is in the app** (Profil → Moderasyon). Membership is a database row, not a client flag; somebody still has to open that screen. See `docs/moderation.md`.
 
 Voting renders only on a take the reader did not write: nobody is invited to applaud themselves.
 
@@ -101,14 +124,14 @@ UI → FeedRepository     → LocalFeedRepository → football data + LocalUserS
 
 The scraper also reports lineup names it could not map onto a player record (`meta.unmapped_players`); match pages say so instead of silently showing a short squad.
 
-The ranking floor adapts to the season's progress. A full season requires five rated matches; four rounds in, that threshold is unreachable for every player alive, so the repository lowers it to the rounds actually played and never below three. The "rated in at least half your appearances" rule does the real work either way.
+The ranking floor adapts to the season's progress. A full season requires five rated matches; five rounds in, that threshold is reachable only for anyone who played every game, so the repository lowers it to the rounds actually played minus one and never below three. The "rated in at least half your appearances" rule does the real work either way.
 
 ### What the statistics section can and cannot rank
 
 Every fixture-derived board is folded from the feed in one pass over finished matches: the appearances carry workload and the keeper numbers, the events carry goals, assists and cards. A few rules are worth stating because they change the answers:
 
 - **Assists are counted once.** The feed emits a standalone `assist` event *and* repeats the passer as `assistPlayerId` on the goal. Only the event is counted; a test asserts the league total against the raw file so the two can never drift.
-- **Ties share a rank.** Four rounds in, four players hold one red card each. They are all first. Numbering them 01–04 would invent an order the data does not contain, and a board where nobody separates carries a note saying so — computed over the whole field, not the three-row preview.
+- **Ties share a rank.** Five rounds in, several players can still sit on one red card each. They are all first. Numbering them 01–04 would invent an order the data does not contain, and a board where nobody separates carries a note saying so — computed over the whole field, not the three-row preview.
 - **Rate boards need 270 timed minutes**, and the goals-conceded rate additionally needs three keeper appearances. Below that a per-ninety number is one bad afternoon wearing a disguise.
 - **A clean sheet needs the full ninety.** Splitting one between two keepers would credit a shutout to someone who watched half of it from the bench.
 - **Unused substitutes reach no board.** Participation has to be proven — by the XI, by minutes, or by an event — before it counts anywhere.
@@ -135,7 +158,7 @@ Community ratings come from the server: `RemoteTakes.refresh` fetches every revi
 
 Publishing a rating pulls the community back down (`AppScope._publishAndRecount`). Pushing without pulling left the rankings frozen until the next sign-in, because the aggregator only ever sees rows that came back from the server — the tab looked broken to the first people who used it.
 
-Strings live in `lib/l10n/strings.dart`; the application currently supports Turkish. The football dataset describes the 2026–2027 season and was scraped September 5, 2026; the fixture data covers 7 August – 6 September 2026. Both are snapshots, not a live service.
+Strings live in `lib/l10n/strings.dart`; the application currently supports Turkish. The football dataset describes the 2026–2027 season and was scraped September 15, 2026; the fixture data covers 14 August – 20 September 2026. Both are snapshots, not a live service.
 
 The original scrapers and source files are preserved on disk but excluded from this repository while it is public, since they target commercial sites. `.gitignore` also excludes `data/` and the cached badge, stadium and portrait assets; a checkout is a record of the application source, not a buildable tree. Enhanced featured portraits and their source URLs are recorded in `assets/portraits/manifest.json`. Font licenses are in `assets/fonts/`.
 
@@ -176,13 +199,15 @@ That guard originally fired on its own like-count trigger and broke liking entir
 
 `appearance_aggregates` holds `(appearance_id, supporter_club_id)` → count, sum and the five-band distribution, with `''` meaning every supporter. It is recomputed for one appearance on any change rather than updated by deltas: delta arithmetic has to get insert, edit, delete, hide and unhide all right and drifts silently the first time one is missed, and the row set per appearance is bounded by the number of accounts. Attribute scores are read far less often, so they stay a `security_invoker` view until they are actually hot.
 
+`match_reviews` mirrors `reviews` for fixture verdicts — one row per person per match, the same immutable-column guard, the same block-aware read policy — and `match_aggregates` mirrors `appearance_aggregates` for them. A deployment that has not run that migration yet loses the match board only: the client fetches fixture verdicts in a `try` of its own, so a missing table cannot take every take on the feed down with it.
+
 ### The app on top of it
 
 `main()` initialises Supabase and hands `JuriApp` a client. **Pass no client and the app is exactly the local MVP it was**: bundled football, ratings on the device, no accounts. Every widget test builds it that way, and so does a build with no configuration — losing the server costs the community, not the app.
 
 Routing: restoring a stored session holds the splash, no session shows `AuthScreen`, a session whose profile has no club goes to the existing onboarding, and everything else is the app. The club gate is not a UI convention — the server's insert policy refuses a take whose badge does not match a chosen club, so onboarding writes the club to the server *before* the device.
 
-**Ratings stay offline-first.** `AppScope.saveAndPublish` awaits the local write and does not await the push, so a supporter rating a match on the metro sees the score land immediately and the take reaches everyone else when there is signal. Anything the phone holds is swept up to the server once per sign-in, so a reader who rated matches before making an account keeps every one of them.
+**Ratings stay offline-first.** `AppScope.saveAndPublish` awaits the local write and does not await the push, so a supporter rating a match on the metro sees the score land immediately and the take reaches everyone else when there is signal. Anything the server does not already hold is swept up at launch, when the app returns to the foreground, and from the retry banner that appears whenever a rating of any kind was refused, so a reader who rated matches before making an account keeps every one of them.
 
 The reader's own takes in the feed come from local state, not from the server's echo of them: local is authoritative for your own words, current the instant you save, and there with no signal. Remote takes are merged in, sorted into the same ranking pass, and a take the server echoes back to its author is dropped rather than shown twice.
 
@@ -194,7 +219,7 @@ Signup → profile trigger → username uniqueness → login-by-username → clu
 
 ### Not wired yet
 
-**Nothing reads `appearance_aggregates`.** The server computes and stores it correctly, but the client aggregates on the device instead, from the raw reviews `refresh` fetches. That works and keeps one aggregator rather than two, at the cost of pulling every review to every device — fine for a pilot, not for a league. Moving the read to the server table is the change that scales, and the one that makes a supporter-split card cheap.
+**Nothing reads `appearance_aggregates`.** The client still aggregates on the device, from one full read of the reviews per launch; after that a save or a reply reloads a single row. The full read is what has to go before league scale, and the season and attribute boards need server-side totals of their own first.
 
 The signup screen itself has not been driven end to end on a device: every server call it makes is verified by the checks above, and the screen renders, but nothing has typed into it except me reading the code.
 
@@ -202,16 +227,20 @@ The signup screen itself has not been driven end to end on a device: every serve
 
 - **Custom SMTP** (Resend, Postmark, SES) and email confirmation, which the pilot configuration relaxes so testers can sign up instantly. The shared Supabase sender allows only a couple of emails an hour, which is not a password-reset flow.
 - **Captcha** on signup (`[auth.captcha]`, hCaptcha or Turnstile) and leaked-password protection.
-- **Account deletion** — an App Store requirement for accounts, and it needs an Edge Function with `service_role`.
-- **Moderation** — `reports`, `blocks` and `hidden` exist, but nothing reads the report queue yet. Apple rejects user-generated-content apps without a report path, a block path and a stated moderation commitment.
-- **KVKK** — privacy policy, consent text, data export, and standard contractual clauses for storing Turkish users' data in Ireland.
+- **Account deletion** — in Profil, through a `delete_account` function that removes the caller and cascades.
+- **Moderation** — reports, blocks, hidden flags, a private queue and an audit table exist. Assign a moderator with an insert into `public.moderators` and actually read the queue; Apple still wants a stated commitment. See `docs/moderation.md`.
+- **KVKK** — the notice, terms and signup consent are in `lib/features/legal.dart` and need a lawyer's read. Data export and standard contractual clauses for storing Turkish users' data in Ireland are still open.
 - **MFA TOTP** was enabled by default and `config push` turned it off; nobody had enrolled. Re-enable in `config.toml` if you want it.
+
+## Refreshing the season
+
+`tools/update_data.sh` after each round: refetches fixtures, refuses a partial answer, registers the new matches for man-of-the-match voting and runs the tests. It changes local files only and prints the two publishing steps.
 
 ## Thresholds and pilot mode
 
 `lib/data/thresholds.dart` holds the numbers that decide when a score is honest enough to show: five ratings on one appearance before it publishes, three rated matches before a season score, five before a player can be ranked.
 
-A ten-person pilot cannot clear those. Five ratings on the *same player in the same match*, across 617 players and 34 fixtures, is a threshold built for thousands of supporters. So there is a pilot mode, and it is deliberately **a build flag, not an edited constant** — "we'll put it back before launch" is the kind of promise that gets forgotten, whereas a default of `false` means a release build has the real thresholds unless somebody asks otherwise:
+A ten-person pilot cannot clear those. Five ratings on the *same player in the same match*, across 618 players and 45 finished fixtures, is a threshold built for thousands of supporters. So there is a pilot mode, and it is deliberately **a build flag, not an edited constant** — "we'll put it back before launch" is the kind of promise that gets forgotten, whereas a default of `false` means a release build has the real thresholds unless somebody asks otherwise:
 
 ```sh
 flutter build web --dart-define=PILOT_MODE=true   # publish at 2, season at 1, rank at 1
@@ -228,11 +257,11 @@ flutter test --dart-define=PILOT_MODE=true
 
 Skipping the second is how the rankings tab shipped broken: `CommunityAggregator.season` kept its own hardcoded copies of the numbers, so under pilot thresholds a score reported `published` with no `mean`, and every `.mean!` in the ranking paths threw — the release error widget replaced the whole screen. Never hardcode a threshold; read it from `Thresholds`, `seasonScoreFloor` or `seasonRankingFloor`. `pilot_thresholds_test.dart` holds the guard that a published score always carries a mean.
 
-The ranking floor adapts on its own: with four rounds played, `rankingMinimumMatches` lowers the five-match rule to three rather than ranking nobody.
+The ranking floor adapts on its own: with five rounds played, `rankingMinimumMatches` lowers the five-match rule to four rather than ranking nobody.
 
 ## Accessibility
 
-Text scaling is honoured up to 1.35×; above that the layout is dense enough that headline blocks and score cards would clip, so the multiplier is clamped rather than allowed to break the page. The navigation bar takes a tighter 1.1× ceiling of its own: six destinations do not fit six scaled-up labels on a 390pt phone, and the bar is chrome rather than content — every destination keeps its icon and its semantic label. Grid extents and card heights scale with the reader's setting. `journey_test.dart` and `posts_and_replies_test.dart` walk every tab and every detail screen at an above-clamp scale factor and fail on any render overflow.
+Text scaling is honoured. The five destinations (home, discussion, discover, activity, profile) keep their icons and semantic labels at large system text; discover holds rankings, statistics, clubs and games. Grid extents and card heights scale with the reader's setting. `journey_test.dart`, `experience_test.dart` and `posts_and_replies_test.dart` walk the main surfaces at an above-clamp scale factor and fail on any render overflow.
 
 Widget tests that measure layout must load the real fonts in `setUpAll`; the fallback test font has different metrics and reports overflows the app does not have.
 
@@ -249,8 +278,10 @@ Use `dart analyze lib test` directly: the installed Flutter 3.44.3 `flutter anal
 
 Tests cover the feed (moment derivation against a direct count over the raw file, the running-score gate, the per-fixture cap, the club filter, the diversity pass, that no take in the feed is anybody but the reader, and that the composer preserves attribute ratings), data relationships and asset completeness, the background decode path, Turkish search, birthday boundaries, unknown values, participation evidence, the season-aware ranking floor, aggregation thresholds and equal match weighting, game correctness/ties/streaks, persistence, identity change and reset, layout under text scaling, and the onboarding → match → rating → search → game → profile journey.
 
+Match ratings and profiles are covered on the same terms: the half-point round trip through the device store, a score withheld until the crowd clears the threshold, the two stands scored apart and the gap reported, board ordering by score then by how many watched, the personal fallback, the reader's own verdict counting toward the crowd while being printed once, and the whole match surface at the text-scaling ceiling. Public profiles run against a `ProfileDirectory` that answers from memory — the real one is a thin Supabase adapter over exactly that shape — covering somebody else's record rendering without leaking the reader's, the showcase ordering, the failure and no-server states, and the directory.
+
 ## Next product milestone
 
-The backend and the ten-person supporter test are live: real accounts, server-side reviews, published takes with real vote counts, and threaded replies all ship. What remains outside this implementation is **a moderator actually reading the `reports` queue**, account deletion, sharing, fantasy and app-store distribution — the first of those gates any public release, not just the App Store review.
+The backend and the ten-person supporter test are live: real accounts, server-side reviews, published takes with real vote counts, threaded replies, fixture verdicts with their own ranking, and public supporter profiles all ship. `supabase/migrations/20260908230000_community_experience.sql` has to be applied before guest browsing, match replies, activity, community poll tallies and the moderator queue have anything to read. What remains outside this implementation is **a named person actually opening the queue**, account deletion, KVKK copy, and app-store distribution — the first of those still gates any public release.
 
 Reading `appearance_aggregates` instead of aggregating on device is the change that lets the community outgrow a pilot. Minutes and substitution events are the highest-value data addition: they would move every confirmed substitute into the season aggregate. Android build verification awaits an installed Android SDK.

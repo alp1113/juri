@@ -3,7 +3,9 @@ import 'package:flutter/cupertino.dart';
 import '../core/theme.dart';
 import '../data/models.dart';
 import '../data/aggregation.dart';
+import '../data/feed_models.dart';
 import '../data/match_models.dart';
+import '../data/staff_models.dart';
 import '../features/clubs.dart';
 import '../l10n/strings.dart';
 
@@ -22,6 +24,20 @@ class Headline extends StatelessWidget {
       height: .98,
       letterSpacing: -.5,
       color: color ?? JuriTheme.ink,
+    ),
+  );
+}
+
+/// A loading mark that does not run an infinite animation, so tests can
+/// settle and the page does not shimmer while a fetch is in flight.
+class BusyLine extends StatelessWidget {
+  const BusyLine({super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 3,
+    decoration: BoxDecoration(
+      color: JuriTheme.gold,
+      borderRadius: BorderRadius.circular(2),
     ),
   );
 }
@@ -121,18 +137,64 @@ class ClubBadge extends StatelessWidget {
 }
 
 class Portrait extends StatelessWidget {
-  final Player player;
+  final String name, initials, clubId;
+  final String? photo;
   final BoxFit fit;
   final double? width, height;
-  const Portrait(
-    this.player, {
+
+  Portrait(
+    Player player, {
     super.key,
     this.fit = BoxFit.cover,
     this.width,
     this.height,
+  }) : name = player.name,
+       initials = player.initials,
+       clubId = player.clubId,
+       photo = player.photo;
+
+  const Portrait.face({
+    super.key,
+    required this.name,
+    required this.initials,
+    required this.clubId,
+    this.photo,
+    this.fit = BoxFit.cover,
+    this.width,
+    this.height,
   });
+
+  factory Portrait.coach(
+    Coach coach, {
+    required String clubId,
+    double? width,
+    double? height,
+  }) => Portrait.face(
+    name: coach.name,
+    initials: coach.initials,
+    clubId: clubId,
+    photo: coach.photo,
+    width: width,
+    height: height,
+  );
+
+  factory Portrait.president(
+    President president, {
+    required String clubId,
+    double? width,
+    double? height,
+  }) => Portrait.face(
+    name: president.name,
+    initials: president.initials,
+    clubId: clubId,
+    photo: president.photo,
+    width: width,
+    height: height,
+  );
+
   @override
   Widget build(BuildContext context) {
+    final initialSize = height != null && height! < 80 ? height! * 0.45 : 48.0;
     Widget fallback() => Container(
       width: width,
       height: height,
@@ -140,29 +202,91 @@ class Portrait extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            JuriTheme.clubColor(player.clubId).withValues(alpha: .18),
+            JuriTheme.clubColor(clubId).withValues(alpha: .18),
             JuriTheme.surface,
           ],
         ),
       ),
       child: Headline(
-        player.initials,
-        size: 48,
-        color: JuriTheme.clubColor(player.clubId),
+        initials,
+        size: initialSize,
+        color: JuriTheme.clubColor(clubId),
       ),
     );
-    if (player.photo == null) return fallback();
-    return Image.asset(
-      player.photo!,
+    final face = photo == null
+        ? fallback()
+        : Image.asset(
+            photo!,
+            width: width,
+            height: height,
+            fit: fit,
+            alignment: Alignment.topCenter,
+            cacheWidth: 700,
+            errorBuilder: (_, e, s) => fallback(),
+            semanticLabel: name,
+          );
+    if (width == null && height == null) return face;
+    return SizedBox(
       width: width,
       height: height,
-      fit: fit,
-      alignment: Alignment.topCenter,
-      cacheWidth: 700,
-      errorBuilder: (_, e, s) => fallback(),
-      semanticLabel: player.name,
+      child: ClipRRect(borderRadius: BorderRadius.circular(10), child: face),
     );
   }
+}
+
+/// The collectible-card header used on player, coach and president profiles.
+class ProfileHero extends StatelessWidget {
+  final String clubId, heroTag;
+  final Widget portrait;
+  final Widget title;
+  const ProfileHero({
+    super.key,
+    required this.clubId,
+    required this.heroTag,
+    required this.portrait,
+    required this.title,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(24, 92, 24, 20),
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topRight,
+        end: Alignment.bottomLeft,
+        colors: [
+          JuriTheme.clubColor(clubId).withValues(alpha: .16),
+          JuriTheme.background,
+        ],
+      ),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Hero(
+          tag: heroTag,
+          child: Container(
+            width: 116,
+            height: 132,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: JuriTheme.surface,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(
+                color: JuriTheme.clubColor(clubId).withValues(alpha: .5),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: portrait,
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        title,
+      ],
+    ),
+  );
 }
 
 class ScoreChip extends StatelessWidget {
@@ -294,7 +418,11 @@ class DemoBanner extends StatelessWidget {
     ),
     child: Text(
       Tr.t('demoBanner'),
-      style: const TextStyle(fontSize: 11, height: 1.45, color: JuriTheme.muted),
+      style: const TextStyle(
+        fontSize: 11,
+        height: 1.45,
+        color: JuriTheme.muted,
+      ),
     ),
   );
 }
@@ -383,12 +511,76 @@ class PlayerRow extends StatelessWidget {
   );
 }
 
+/// Same card as [PlayerRow], for a coach or president on a club page.
+class StaffPersonRow extends StatelessWidget {
+  final Widget portrait;
+  final String name, subtitle, heroTag;
+  final VoidCallback onTap;
+  const StaffPersonRow({
+    super.key,
+    required this.portrait,
+    required this.name,
+    required this.subtitle,
+    required this.heroTag,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 52,
+            height: 60,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Hero(tag: heroTag, child: portrait),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: JuriTheme.muted),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right, color: JuriTheme.muted, size: 18),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Up and down with both counts beside them.
 ///
 /// Both directions are public: a supporter can see how hard the ground pushed
 /// back on a take, not just how many agreed. The second tap on the direction
 /// you already chose clears the vote, which is what every such control does.
-class VoteBar extends StatelessWidget {
+///
+/// The arrows paint on the tap, not when the server answers. Waiting on the
+/// network made a like look like it had missed, which is worse than a vote
+/// that has to roll back if the write fails.
+class VoteBar extends StatefulWidget {
   final int likeCount, dislikeCount, myVote;
   final Future<void> Function(int direction) onVote;
   final bool compact;
@@ -402,25 +594,74 @@ class VoteBar extends StatelessWidget {
   });
 
   @override
+  State<VoteBar> createState() => _VoteBarState();
+}
+
+class _VoteBarState extends State<VoteBar> {
+  late int _likes = widget.likeCount;
+  late int _dislikes = widget.dislikeCount;
+  late int _mine = widget.myVote;
+  int _generation = 0;
+
+  @override
+  void didUpdateWidget(VoteBar old) {
+    super.didUpdateWidget(old);
+    // Parent caught up or rolled back. A stale parent (same counts as last
+    // build) must not wipe a tap the server has not echoed yet.
+    if (widget.likeCount != old.likeCount ||
+        widget.dislikeCount != old.dislikeCount ||
+        widget.myVote != old.myVote) {
+      _likes = widget.likeCount;
+      _dislikes = widget.dislikeCount;
+      _mine = widget.myVote;
+    }
+  }
+
+  Future<void> _cast(int direction) async {
+    final previous = (likes: _likes, dislikes: _dislikes, mine: _mine);
+    final next = applyVote(
+      likes: _likes,
+      dislikes: _dislikes,
+      mine: _mine,
+      direction: direction,
+    );
+    if (next.mine == previous.mine) return;
+    final gen = ++_generation;
+    setState(() {
+      _likes = next.likes;
+      _dislikes = next.dislikes;
+      _mine = next.mine;
+    });
+    try {
+      await widget.onVote(direction);
+    } catch (_) {
+      if (!mounted || gen != _generation) return;
+      setState(() {
+        _likes = previous.likes;
+        _dislikes = previous.dislikes;
+        _mine = previous.mine;
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
       _button(
-        icon: myVote == 1
-            ? Icons.arrow_upward
-            : Icons.arrow_upward_outlined,
-        count: likeCount,
-        active: myVote == 1,
+        icon: _mine == 1 ? Icons.arrow_upward : Icons.arrow_upward_outlined,
+        count: _likes,
+        active: _mine == 1,
         activeColor: JuriTheme.gold,
         direction: 1,
       ),
-      SizedBox(width: compact ? 2 : 6),
+      SizedBox(width: widget.compact ? 2 : 6),
       _button(
-        icon: myVote == -1
+        icon: _mine == -1
             ? Icons.arrow_downward
             : Icons.arrow_downward_outlined,
-        count: dislikeCount,
-        active: myVote == -1,
+        count: _dislikes,
+        active: _mine == -1,
         activeColor: const Color(0xFFD08C7A),
         direction: -1,
       ),
@@ -435,17 +676,13 @@ class VoteBar extends StatelessWidget {
     required int direction,
   }) => TextButton.icon(
     key: Key(direction == 1 ? 'voteUp' : 'voteDown'),
-    onPressed: () => onVote(direction),
+    onPressed: () => _cast(direction),
     style: TextButton.styleFrom(
-      padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 10),
+      padding: EdgeInsets.symmetric(horizontal: widget.compact ? 6 : 10),
       minimumSize: Size.zero,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),
-    icon: Icon(
-      icon,
-      size: 15,
-      color: active ? activeColor : JuriTheme.muted,
-    ),
+    icon: Icon(icon, size: 15, color: active ? activeColor : JuriTheme.muted),
     label: Text(
       count == 0 ? '' : '$count',
       style: TextStyle(
@@ -567,20 +804,142 @@ void showSaveError(BuildContext context) => ScaffoldMessenger.of(
   context,
 ).showSnackBar(SnackBar(content: Text(Tr.t('saveError'))));
 
+/// Confirmation after a rating or take lands.
+///
+/// Shown on the root overlay so it outlives the form: the page pops, the
+/// word stays for a beat. A SnackBar would sit under the nav bar and still
+/// read like an error toast; this is the beat the save deserves.
+void showPublishedFlash(BuildContext context) {
+  final overlay = Overlay.of(context, rootOverlay: true);
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (_) => IgnorePointer(
+      child: _PublishedFlash(
+        onDone: () {
+          if (entry.mounted) entry.remove();
+        },
+      ),
+    ),
+  );
+  overlay.insert(entry);
+}
+
+/// Flash, then leave the form. [maybePop] so a test that mounts the screen
+/// as `home` still gets the confirmation without asserting a missing route.
+void finishPublished(BuildContext context) {
+  showPublishedFlash(context);
+  final nav = Navigator.of(context);
+  if (nav.canPop()) nav.pop();
+}
+
+class _PublishedFlash extends StatefulWidget {
+  final VoidCallback onDone;
+  const _PublishedFlash({required this.onDone});
+  @override
+  State<_PublishedFlash> createState() => _PublishedFlashState();
+}
+
+class _PublishedFlashState extends State<_PublishedFlash>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _c
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) widget.onDone();
+      })
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fade = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 16),
+      TweenSequenceItem(tween: ConstantTween(1.0), weight: 68),
+      TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 16),
+    ]).animate(_c);
+    final scale = Tween<double>(begin: .94, end: 1).animate(
+      CurvedAnimation(
+        parent: _c,
+        curve: const Interval(0, .18, curve: Curves.easeOutCubic),
+      ),
+    );
+    return FadeTransition(
+      opacity: fade,
+      child: ScaleTransition(
+        scale: scale,
+        child: Center(
+          child: Material(
+            color: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(32, 22, 32, 20),
+              decoration: BoxDecoration(
+                color: JuriTheme.surface,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: JuriTheme.gold.withValues(alpha: .45),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.check_rounded,
+                    color: JuriTheme.gold,
+                    size: 30,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    Tr.t('publishedFlash'),
+                    key: const Key('publishedFlash'),
+                    style: const TextStyle(
+                      fontFamily: 'BarlowCondensed',
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 3,
+                      color: JuriTheme.gold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// One line describing what the source actually knows about an appearance.
 /// Kept in one place because four screens render it and they used to drift.
 ///
 /// Set [includeRole] to false where the surrounding section already names the
 /// role — a team sheet under an "İlk 11" heading should not repeat it on
 /// every row.
-String appearanceStatus(PlayerAppearance appearance, {bool includeRole = true}) {
+String appearanceStatus(
+  PlayerAppearance appearance, {
+  bool includeRole = true,
+}) {
   final parts = <String>[
     if (appearance.positionNote != null) appearance.positionNote!,
   ];
   if (appearance.unused) {
     parts.add(Tr.t('unusedSub'));
   } else if (appearance.participationUnknown) {
-    parts.add(includeRole ? Tr.t('benchUnconfirmed') : Tr.t('entryUnconfirmed'));
+    parts.add(
+      includeRole ? Tr.t('benchUnconfirmed') : Tr.t('entryUnconfirmed'),
+    );
   } else if (appearance.minutesKnown) {
     parts.add('${appearance.minutes}′');
     if (appearance.isShort) parts.add(Tr.t('shortAppearance'));

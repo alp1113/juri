@@ -22,13 +22,16 @@ abstract final class Tr {
     'trending': 'Demo maçlar',
     'seeAll': 'Tümünü gör',
     'demo': 'DEMO',
-    'demoNote': 'Maç sonuçları gerçek Süper Lig skorlarıdır. Topluluk puanları henüz bu cihaza özgüdür.',
+    'demoNote':
+        'Maç sonuçları gerçek Süper Lig skorlarıdır. Topluluk puanları henüz bu cihaza özgüdür.',
     'demoMatches': 'Süper Lig maçları',
     'demoCommunity': 'Örnek topluluk verileri',
-    'demoBanner': 'Skorlar ve kadrolar Mackolik canlı sonuçlarından alınmıştır. Topluluk puanları henüz yereldir.',
+    'demoBanner':
+        'Skorlar ve kadrolar Mackolik canlı sonuçlarından alınmıştır. Topluluk puanları henüz yereldir.',
     'rivalry': 'AYNI MAÇ. FARKLI TRİBÜNLER.',
     'rivalryTitle': 'Genel skor.\nKulüp puanı.',
-    'rivalryBody': 'Aynı performans, farklı taraftar kümeleri. Hiçbiri nesnel doğru değildir.',
+    'rivalryBody':
+        'Aynı performans, farklı taraftar kümeleri. Hiçbiri nesnel doğru değildir.',
     'standings': 'Puan durumu',
     'search': 'Oyuncu veya kulüp ara',
     'noResults': 'Tribün sessiz.',
@@ -44,11 +47,13 @@ abstract final class Tr {
     'yourRating': 'Puanın',
     'rate': 'Maç seç ve değerlendir',
     'updateRating': 'Değerlendirmeni düzenle',
-    'ratingTitle': 'SÖZ SIRASI\nSENDE.',
+    'ratingTitle': 'Puanın',
     'ratingBody': 'Oyuncuyu bu maçtaki görevine göre değerlendir.',
     'saveRating': 'Değerlendirmeyi kaydet',
+    'publishedFlash': 'PAYLAŞILDI',
     'saved': 'Değerlendirmen bu cihazda kaydedildi.',
-    'localNote': 'Bu kayıt yalnızca bu cihazda saklanır; başka cihazlara yayınlanmaz.',
+    'localNote':
+        'Bu kayıt yalnızca bu cihazda saklanır; başka cihazlara yayınlanmaz.',
     'supporterBreakdown': 'Kulüp taraftarları',
     'supporterSubtitle': 'Oyuncunun o maçtaki kulübünün taraftarları.',
     'career': 'Kariyer yolu',
@@ -56,8 +61,8 @@ abstract final class Tr {
     'age': 'Yaş',
     'country': 'Uyruk',
     'position': 'Pozisyon',
-    'rankingTitle': 'SEZONUN\nSİRALAMASI.',
-    'rankingBody': 'Yalnızca eşiklerin tuttuğu gerçek maç değerlendirmelerinden türetilir.',
+    'rankingTitle': 'Sezon sıralaması',
+    'rankingBody': 'Maç performansları, taraftarların puanlarıyla.',
     'allSupporters': 'Tüm taraftarlar',
     'clubSupporters': 'Kulüp taraftarları',
     'gameTitle': 'FUTBOL AKLINI\nOYUNA SOK.',
@@ -74,14 +79,14 @@ abstract final class Tr {
     'next': 'Sıradaki eşleşme',
     'again': 'Yeniden oyna',
     'gameNote': 'Yalnızca bilinen ve farklı piyasa değerleriyle.',
-    'profileTitle': 'SENİN\nTRİBÜNÜN.',
+    'profileTitle': 'Senin tribünün',
     'supporter': 'TARAFTAR KARTI',
     'ratings': 'Maç değerlendirmen',
     'noRatings': 'İlk sözünü söyle.',
-    'noRatingsBody': 'Bitmiş bir maçtan bir görünüm seç, puanın burada biriksin.',
+    'noRatingsBody': 'Son maçından bir oyuncu seç, puanın burada biriksin.',
     'explorePlayers': 'Maçları keşfet',
     'haptics': 'Dokunsal geri bildirim',
-    'localMvp': 'YEREL MVP · HESAP GEREKTİRMEZ',
+    'localMvp': 'TARAFTAR PROFİLİ',
     'dataSource': 'Veri görünümü',
     'saveError': 'Kaydedilemedi. Lütfen tekrar dene.',
     'retry': 'Tekrar dene',
@@ -178,7 +183,7 @@ abstract final class Tr {
     'moderationNote':
         'Bildirme ve engelleme yalnızca bu cihazdadır. Sunucu denetimi yoktur.',
     'requiredOverall': 'Göndermek için Genel Puan gerekir.',
-    'optionalNote': 'İsteğe bağlı. Üretimde herkese açık olur.',
+    'optionalNote': 'İsteğe bağlı. Paylaştığında herkes okuyabilir.',
     'emptyScore': '—',
     'goal': 'Gol',
     'card': 'Kart',
@@ -212,7 +217,7 @@ abstract final class Tr {
     'personalBoard': 'Kendi puanlarından oluşan sıralama.',
     'personalEmpty': 'Henüz puanladığın oyuncu yok.',
     'personalEmptyBody':
-        'Bitmiş bir maçtan bir görünüm değerlendir, sıralaman burada oluşsun.',
+        'Son maçından bir oyuncuyu puanla, sıralaman burada oluşsun.',
     'communityEmpty': 'Topluluk sıralaması henüz açılmadı.',
     'communityEmptyBody':
         'Genel sıralama için maç başına en az {n} değerlendirme gerekir. O gelene kadar kendi puanların gösterilir.',
@@ -300,18 +305,17 @@ abstract final class Tr {
         'O zamana kadar kendi değerlendirmelerin burada sıralanır: bir maç puanla, listen başlasın.',
     'rateToStart': 'Maç puanlamaya başla',
     // Feed
-    'feedSubtitle': 'Ligden çıkan anlar ve senin sözlerin.',
+    'feedSubtitle': 'Puanını ver. Diğer tribünlerle karşılaştır.',
     'filterForYou': 'Sana Özel',
     'filterMyClub': 'Takımım',
     'filterLeague': 'Süper Lig',
     'feedLocalNote':
-        'Topluluk sunucusu henüz yok. Burada gördüğün anlar maç verisinden '
-        'çıkarılır; sözler ise yalnızca senin bu cihazda yazdıklarındır. '
-        'Uydurma kullanıcı yoktur.',
+        'Topluluk sunucusu henüz yok. Burada gördüğün sözler yalnızca senin '
+        'bu cihazda yazdıklarındır. Uydurma kullanıcı yoktur.',
     'feedEmpty': 'Bu filtrede henüz bir şey yok.',
-    'feedEmptyBody': 'Başka bir sekmeye geç ya da ilk sözünü sen söyle.',
+    'feedEmptyBody': 'Başka bir sekmeye geç ya da maçları takip et.',
     'writeTake': 'Söz söyle',
-    'takeTitle': 'BİR MAÇ.\nBİR OYUNCU.\nBİR SÖZ.',
+    'takeTitle': 'Sözünü söyle',
     'takeBody':
         'Söz her zaman bir maçtaki bir performansa bağlanır. Önce puanını ver, '
         'sonra nedenini yaz.',
@@ -330,7 +334,7 @@ abstract final class Tr {
     'pickPlayerBody': 'Yalnızca sahaya çıktığı doğrulanan oyuncular.',
     'noComments': 'Yanıtlar kapalı',
     'noCommentsBody':
-        'Sunucu denetimi gelene kadar sözlere yanıt yazılamaz. Beğeni ve '
+        'Fikre cevap ver, kişiye değil.'
         'bildirme, hesaplar açıldığında devreye girer.',
     // Moments
     'momentsEyebrow': 'MAÇTAN',
@@ -373,8 +377,11 @@ abstract final class Tr {
     'pollLocal': 'Oyun yalnızca bu cihazda sayılır; kimseye gönderilmez.',
     'pollVoted': 'Oyunu verdin.',
     // Account
+    'authCheckEmail':
+        'Hesabını doğrulamak için e-postandaki bağlantıyı aç, ardından giriş yap.',
     'authWelcome': 'TRİBÜNE\nKATIL.',
-    'authWelcomeBody': 'Sözün bir kimliğe bağlı olsun. Kullanıcı adın ve rozetin her görüşünün yanında durur.',
+    'authWelcomeBody':
+        'Sözün bir kimliğe bağlı olsun. Kullanıcı adın ve rozetin her görüşünün yanında durur.',
     'signUp': 'Hesap oluştur',
     'signIn': 'Giriş yap',
     'haveAccount': 'Zaten hesabın var mı? Giriş yap',
@@ -386,7 +393,8 @@ abstract final class Tr {
     'emailWhy': 'Yalnızca şifre sıfırlamak için. Profilinde görünmez.',
     'password': 'Şifre',
     'passwordHint': 'En az 8 karakter, büyük ve küçük harf ile rakam.',
-    'authUsernameShape': 'Kullanıcı adı 3-20 karakter olmalı; yalnızca küçük harf, rakam ve alt çizgi.',
+    'authUsernameShape':
+        'Kullanıcı adı 3-20 karakter olmalı; yalnızca küçük harf, rakam ve alt çizgi.',
     'authUsernameTaken': 'Bu kullanıcı adı alınmış.',
     'authEmailTaken': 'Bu e-posta ile bir hesap zaten var.',
     'authBadCredentials': 'Kullanıcı adı veya şifre hatalı.',
@@ -396,9 +404,25 @@ abstract final class Tr {
     'authSignedOut': 'Oturumun kapanmış. Tekrar giriş yap.',
     'authClubNotSaved': 'Takımın kaydedilemedi. Tekrar dene.',
     'authFailed': 'Bir şeyler ters gitti. Tekrar dene.',
+    'authTooMany':
+        'Çok fazla hatalı deneme. 15 dakika sonra tekrar dene veya e-postanla giriş yap.',
+    'authNotDeleted':
+        'Hesabın silinemedi. Bağlantını kontrol edip tekrar dene.',
+    'deleteAccount': 'Hesabımı sil',
+    'deleteAccountBody':
+        'Hesabın, puanların, sözlerin, yanıtların ve oyların sunucudan ve bu cihazdan kalıcı olarak silinir. Bu işlem geri alınamaz.',
+    'deleteAccountConfirm': 'Kalıcı olarak sil',
+    'legal': 'Koşullar ve gizlilik',
+    'legalConsent':
+        'Hesap oluşturarak kullanım koşullarını kabul eder, KVKK aydınlatma metnini okuduğunu onaylarsın.',
+    'uploadsWaiting': '{n} değerlendirmen yalnızca bu cihazda.',
+    'uploadsRetry': 'Yeniden gönder',
+    'uploadsBeforeClub':
+        'Önce bekleyen değerlendirmelerin gönderilmeli. Bağlantını kontrol edip tekrar dene.',
     'signOut': 'Çıkış yap',
     'signOutConfirm': 'Oturumu kapat',
-    'signOutBody': 'Bu cihazdaki değerlendirmelerin kalır; hesabına tekrar girdiğinde sunucudaki kayıtların da geri gelir.',
+    'signOutBody':
+        'Bu cihazdaki değerlendirmelerin kalır; hesabına tekrar girdiğinde sunucudaki kayıtların da geri gelir.',
     'account': 'Hesap',
     'syncing': 'Sunucuyla eşleşiyor…',
     'syncedCount': 'değerlendirme sunucuya gönderildi.',
@@ -428,21 +452,142 @@ abstract final class Tr {
     'deleteReply': 'Yanıtı sil',
     'threadTitle': 'Söz ve yanıtlar',
     'signInToReply': 'Yanıt yazmak için giriş yap.',
-    'replyDepthLimit': 'Bu kadar derine yanıt verilemez; üstteki söze yanıt yaz.',
+    'replyDepthLimit':
+        'Bu kadar derine yanıt verilemez; üstteki söze yanıt yaz.',
     // The posts tab.
     'posts': 'Sözler',
-    'postsTitle': 'TRİBÜNÜN\nSÖZLERİ.',
+    'postsTitle': 'Tribünün sözleri',
     'postsBody': 'Taraftarların yazdığı sözler ve verdikleri puanlar.',
     'postsEmpty': 'Henüz söz yok.',
     'postsEmptyBody': 'Bir maçı değerlendir ve ilk sözü sen söyle.',
     'postsAll': 'Hepsi',
     'postsMine': 'Benim',
     'postsMyClub': 'Takımım',
+    'searchHint': 'Ara',
+    'searchCancel': 'İptal',
+    'searchAll': 'Hepsi',
+    'searchProfiles': 'Profiller',
+    'searchPlayers': 'Oyuncular',
+    'searchMatches': 'Maçlar',
+    'searchClubs': 'Kulüpler',
+    'searchEmpty': 'Bir isim yaz.',
+    'searchEmptyBody':
+        'Oyuncu, hoca, başkan, maç, taraftar veya kulüp. Hepsi aynı yerden.',
+    'searchKindProfile': 'Taraftar',
+    'searchKindPlayer': 'Oyuncu',
+    'searchKindMatch': 'Maç',
+    'searchKindClub': 'Kulüp',
     // Feed sections.
     'feedForYou': 'Senin İçin',
     'feedMoments': 'Anlar',
+    // Match ratings.
+    'rateMatch': 'Maçı puanla',
+    'rateMatchAgain': 'Maç puanını düzenle',
+    'matchRatingTitle': 'BU MAÇ\nNE KADAR\nDEĞDİ?',
+    'matchRatingBody':
+        'Oyuncuları değil, doksan dakikanın kendisini puanla: tempo, mücadele, '
+        'seyir zevki. Oyuncu puanların ayrı durur.',
+    'matchScoreHeading': 'Maçın puanı',
+    'matchScoreLabel': 'Maç Skoru',
+    'matchNoteHint': 'Bu maç neden bu puanı hak etti?',
+    'matchRatingSaved': 'Maç puanın kaydedildi.',
+    'yourMatchScore': 'Senin maç puanın',
+    'matchUnrated': 'Bu maç henüz puanlanmadı.',
+    'matchRatingClosed': 'Maç bitmeden puanlanamaz.',
+    'matchNotes': 'Maç hakkında yazılanlar',
+    'matchNotesEmpty': 'Bu maç için henüz bir söz yazılmadı.',
+    'deleteMatchRating': 'Maç puanını sil',
+    'deleteMatchConfirm': 'Bu maça verdiğin puan silinsin mi?',
+    'standGap': 'İki tribün arasında {n} puan fark var.',
+    'homeStand': 'Ev sahibi tribünü',
+    'awayStand': 'Deplasman tribünü',
+    // The match ranking.
+    'boardPlayers': 'Oyuncular',
+    'boardMatches': 'Maçlar',
+    'matchRankingTitle': 'SEZONUN\nMAÇLARI.',
+    'matchRankingBody':
+        'Tribünün en çok beğendiği doksan dakikalar. Yalnızca eşiği geçen maç '
+        'puanlarından türetilir.',
+    'matchPersonalTitle': 'SENİN\nMAÇLARIN.',
+    'matchPersonalBody': 'Kendi maç puanlarından oluşan sıralama.',
+    'matchBoardEmpty': 'Maç sıralaması henüz açılmadı.',
+    'matchBoardEmptyBody':
+        'Bitmiş bir maça puan ver, sıralaman burada oluşsun.',
+    'matchSearchHint': 'Takım adıyla maç ara',
+    'ratedMatches': 'puanladığın maç',
+    // Public supporter profiles.
+    'supporterProfile': 'Taraftar profili',
+    'supporterSince': 'Katılım',
+    'profileLoadError': 'Bu profil yüklenemedi.',
+    'profileMissing': 'Böyle bir taraftar yok.',
+    'profileSilent': 'Bu taraftar henüz konuşmadı.',
+    'profileSilentBody': 'Puan verdiğinde burada görünecek.',
+    'profileLocalOnly':
+        'Sunucu bağlantısı olmadan yalnızca kendi profilini görebilirsin.',
+    'topRatedPlayers': 'En beğendiği oyuncular',
+    'topRatedPlayersMine': 'En beğendiğin oyuncular',
+    'topRatedMatches': 'En beğendiği maçlar',
+    'topRatedMatchesMine': 'En beğendiğin maçlar',
+    'recentActivity': 'Son değerlendirmeleri',
+    'recentActivityMine': 'Maç değerlendirmen',
+    'averageGiven': 'Ortalama puanı',
+    'averageGivenMine': 'Ortalaman',
+    'matchRatingsCount': 'Maç puanı',
+    'supporterDirectory': 'Taraftarlar',
+    'supporterSearchHint': 'Kullanıcı adı ara',
+    'noSupporters': 'Eşleşen taraftar yok.',
+    'noSupportersBody': 'Kullanıcı adının başını yazmayı dene.',
+    'seeProfile': 'Profili gör',
+    'ratedTimes': 'değerlendirme',
     'countedBody':
         'Maç verisinden doğrudan sayılan başlıklar. Kaynağın yayımladığı kadro, süre, gol, asist ve kart kayıtları.',
+    // Coaches and presidents.
+    'coaches': 'Hocalar',
+    'presidents': 'Başkanlar',
+    'coach': 'Teknik direktör',
+    'president': 'Başkan',
+    'presidentAndBoard': 'Başkan ve Yönetim',
+    'presidentAndBoardBody':
+        'Birçok karar kolektiftir. Puan, bu başkanın liderliğindeki yönetimi '
+        'görevdeki dönemi üzerinden değerlendirir.',
+    'interimCoach': 'Geçici',
+    'notOnTouchline':
+        'Bu maçta teknik alanda değildi. Puan yine de ona aittir.',
+    'rateCoach': 'Hocayı değerlendir',
+    'rateCoachAgain': 'Hoca puanını düzenle',
+    'coachRatingTitle': 'HOCAYA\nSÖZ SIRA.',
+    'coachRatingBody':
+        'Hocayı yalnızca sonuca göre değil, elindeki kadro ve maç içindeki '
+        'kararlarıyla değerlendir. İyi bir plan yenilgiyle, kötü bir performans '
+        'galibiyetle de bitebilir.',
+    'analyzeCoach': 'Hocayı analiz et',
+    'ratePresident': 'Yönetimi değerlendir',
+    'ratePresidentAgain': 'Yönetim puanını düzenle',
+    'presidentRatingTitle': 'YÖNETİME\nSÖZ SIRA.',
+    'presidentRatingBody':
+        'Başkanı bu sezonki kararları, kulübün imkânları ve görevde olduğu '
+        'dönem üzerinden değerlendir.',
+    'analyzePresident': 'Yönetimi analiz et',
+    'seasonOngoing': 'Sezon devam ediyor',
+    'seasonOngoingBody':
+        'Değerlendirmeni sezon boyunca güncelleyebilirsin. Yeni kayıt eklenmez, '
+        'öncekinin yerini alır.',
+    'presidentTerm': 'Görev dönemi',
+    'inOffice': 'Görevde',
+    'leftOffice': 'Görev sona erdi',
+    'coachMatches': 'Sorumlu olduğu maçlar',
+    'noCoachMatches': 'Bu hoca için henüz maç kaydı yok.',
+    'searchCoaches': 'Hocalar',
+    'searchPresidents': 'Başkanlar',
+    'searchStaff': 'Hoca & Başkan',
+    'searchKindCoach': 'Hoca',
+    'searchKindPresident': 'Başkan',
+    'recentCoaches': 'Hoca değerlendirmeleri',
+    'recentCoachesMine': 'Hoca değerlendirmen',
+    'recentPresidents': 'Yönetim değerlendirmeleri',
+    'recentPresidentsMine': 'Yönetim değerlendirmen',
+    'topRatedCoaches': 'En beğendiği hocalar',
+    'topRatedCoachesMine': 'En beğendiğin hocalar',
   };
   static String t(String key) => values[key] ?? key;
 
@@ -453,6 +598,7 @@ abstract final class Tr {
     parts.forEach((name, value) => out = out.replaceAll('{$name}', value));
     return out;
   }
+
   static String group(String? key) => t(switch (key) {
     'GK' => 'gk',
     'DF' => 'df',

@@ -16,18 +16,21 @@ void main() {
   late LocalFootballRepository repo;
   setUp(() => repo = loadRepo());
 
-  test('Osimhen derby derives 20+ general and club disagreement from reviews', () {
-    final app = repo.appearance('a-demo-gs-fb-2690888')!;
-    final scores = repo.appearanceScores(app);
-    expect(scores.genel.count, 22);
-    expect(scores.genel.published, true);
-    expect(scores.genel.lowSample, false);
-    expect(scores.club.count, 8);
-    expect(scores.club.published, true);
-    expect(scores.club.lowSample, true);
-    expect(scores.club.mean! > scores.genel.mean!, true);
-    expect(scores.genel.displayAverage, isNot(scores.club.displayAverage));
-  });
+  test(
+    'Osimhen derby derives 20+ general and club disagreement from reviews',
+    () {
+      final app = repo.appearance('a-demo-gs-fb-2690888')!;
+      final scores = repo.appearanceScores(app);
+      expect(scores.genel.count, 22);
+      expect(scores.genel.published, true);
+      expect(scores.genel.lowSample, false);
+      expect(scores.club.count, 8);
+      expect(scores.club.published, true);
+      expect(scores.club.lowSample, true);
+      expect(scores.club.mean! > scores.genel.mean!, true);
+      expect(scores.genel.displayAverage, isNot(scores.club.displayAverage));
+    },
+  );
 
   test('General can qualify while club score stays withheld', () {
     final app = repo.appearance('a-demo-gs-bjk-2690888')!;
@@ -45,9 +48,13 @@ void main() {
   });
 
   test('Zero, withheld and short appearances keep distinct states', () {
-    final zero = repo.appearanceScores(repo.appearance('a-demo-gs-kon-1944296')!);
+    final zero = repo.appearanceScores(
+      repo.appearance('a-demo-gs-kon-1944296')!,
+    );
     expect(zero.genel.empty, true);
-    final few = repo.appearanceScores(repo.appearance('a-demo-gs-kon-2935561')!);
+    final few = repo.appearanceScores(
+      repo.appearance('a-demo-gs-kon-2935561')!,
+    );
     expect(few.genel.count, 3);
     expect(few.genel.withheld, 3 < Thresholds.publish);
     final short = repo.appearance('a-demo-gs-bsh-2174480')!;
@@ -121,8 +128,10 @@ void main() {
           (perMatchClub['${a.matchId}:${a.clubId}'] ?? 0) + 1;
     }
     expect(perMatchClub.values.every((n) => n >= 1), true);
-    expect(perMatchClub.values.fold<int>(0, (a, b) => a + b) / perMatchClub.length,
-        greaterThan(2));
+    expect(
+      perMatchClub.values.fold<int>(0, (a, b) => a + b) / perMatchClub.length,
+      greaterThan(2),
+    );
 
     // Named on the bench but never used: present for the team sheet, and
     // excluded from both rating and the season average.
@@ -165,14 +174,21 @@ void main() {
       ]) {
         played[club] = (played[club] ?? 0) + 1;
         points[club] =
-            (points[club] ?? 0) + (scored > conceded ? 3 : (scored == conceded ? 1 : 0));
+            (points[club] ?? 0) +
+            (scored > conceded ? 3 : (scored == conceded ? 1 : 0));
       }
     }
     for (final row in live.standings) {
-      expect(row.played, played[row.clubId] ?? 0,
-          reason: 'played count for ${row.clubId}');
-      expect(row.points, points[row.clubId] ?? 0,
-          reason: 'points for ${row.clubId}');
+      expect(
+        row.played,
+        played[row.clubId] ?? 0,
+        reason: 'played count for ${row.clubId}',
+      );
+      expect(
+        row.points,
+        points[row.clubId] ?? 0,
+        reason: 'points for ${row.clubId}',
+      );
       expect(row.won + row.drawn + row.lost, row.played);
     }
     // Ranking runs best-first on points.
@@ -196,41 +212,67 @@ void main() {
     expect(scores.genelAttributes['sut_kurtarma']!.count, greaterThan(0));
   });
 
-  test('Outfield template stays identical for attacking full-back and defensive mid', () {
-    final sallai = repo.appearance('a-demo-gs-fb-2698504')!;
-    final torreira = repo.appearance('a-demo-gs-fb-2419707')!;
-    expect(sallai.templateId, AttributeCatalog.outfieldId);
-    expect(torreira.templateId, AttributeCatalog.outfieldId);
-    expect(sallai.template.attributes.map((a) => a.key),
-        torreira.template.attributes.map((a) => a.key));
-    expect(sallai.positionNote, 'Hücum bek');
-    expect(torreira.positionNote, 'Savunma orta sahası');
-  });
+  test(
+    'Outfield template stays identical for attacking full-back and defensive mid',
+    () {
+      final sallai = repo.appearance('a-demo-gs-fb-2698504')!;
+      final torreira = repo.appearance('a-demo-gs-fb-2419707')!;
+      expect(sallai.templateId, AttributeCatalog.outfieldId);
+      expect(torreira.templateId, AttributeCatalog.outfieldId);
+      expect(
+        sallai.template.attributes.map((a) => a.key),
+        torreira.template.attributes.map((a) => a.key),
+      );
+      expect(sallai.positionNote, 'Hücum bek');
+      expect(torreira.positionNote, 'Savunma orta sahası');
+    },
+  );
 
-  test('Season averages weight qualifying matches equally and isolate local reviews', () {
-    final season = repo.seasonScores('2690888');
-    expect(season.eligibleAppearances, 5);
-    expect(season.qualifyingMatches, 5);
-    expect(season.ready, true);
-    expect(season.leaderboardReady, true);
-    final means = [
-      repo.appearanceScores(repo.appearance('a-demo-gs-fb-2690888')!).genel.mean!,
-      repo.appearanceScores(repo.appearance('a-demo-gs-bjk-2690888')!).genel.mean!,
-      repo.appearanceScores(repo.appearance('a-demo-gs-ts-2690888')!).genel.mean!,
-      repo.appearanceScores(repo.appearance('a-demo-gs-bsh-2690888')!).genel.mean!,
-      repo.appearanceScores(repo.appearance('a-demo-gs-kon-2690888')!).genel.mean!,
-    ];
-    final expected = means.reduce((a, b) => a + b) / means.length;
-    expect(season.genel.mean, closeTo(expected, 0.0001));
-    expect(
-      repo.appearanceScores(repo.appearance('a-demo-gs-fb-2690888')!).genel.count,
-      22,
-    );
-    expect(
-      repo.communityReviews.every((r) => r.userId != 'local-user'),
-      true,
-    );
-  });
+  test(
+    'Season averages weight qualifying matches equally and isolate local reviews',
+    () {
+      final season = repo.seasonScores('2690888');
+      expect(season.eligibleAppearances, 5);
+      expect(season.qualifyingMatches, 5);
+      expect(season.ready, true);
+      expect(season.leaderboardReady, true);
+      final means = [
+        repo
+            .appearanceScores(repo.appearance('a-demo-gs-fb-2690888')!)
+            .genel
+            .mean!,
+        repo
+            .appearanceScores(repo.appearance('a-demo-gs-bjk-2690888')!)
+            .genel
+            .mean!,
+        repo
+            .appearanceScores(repo.appearance('a-demo-gs-ts-2690888')!)
+            .genel
+            .mean!,
+        repo
+            .appearanceScores(repo.appearance('a-demo-gs-bsh-2690888')!)
+            .genel
+            .mean!,
+        repo
+            .appearanceScores(repo.appearance('a-demo-gs-kon-2690888')!)
+            .genel
+            .mean!,
+      ];
+      final expected = means.reduce((a, b) => a + b) / means.length;
+      expect(season.genel.mean, closeTo(expected, 0.0001));
+      expect(
+        repo
+            .appearanceScores(repo.appearance('a-demo-gs-fb-2690888')!)
+            .genel
+            .count,
+        22,
+      );
+      expect(
+        repo.communityReviews.every((r) => r.userId != 'local-user'),
+        true,
+      );
+    },
+  );
 
   test('Equal match weighting ignores vote volume', () {
     final matchA = Match(
@@ -266,14 +308,15 @@ void main() {
       minutes: 90,
       templateId: AttributeCatalog.outfieldId,
     );
-    MatchReview review(String id, String appearance, double score) => MatchReview(
-      id: id,
-      userId: id,
-      appearanceId: appearance,
-      genelPuan: score,
-      supporterClubId: '3592',
-      createdAt: DateTime.utc(2026, 8, 2),
-    );
+    MatchReview review(String id, String appearance, double score) =>
+        MatchReview(
+          id: id,
+          userId: id,
+          appearanceId: appearance,
+          genelPuan: score,
+          supporterClubId: '3592',
+          createdAt: DateTime.utc(2026, 8, 2),
+        );
     final season = CommunityAggregator.season(
       appearances: [app('aa', 'a'), app('bb', 'b')],
       communityReviews: [
@@ -347,8 +390,8 @@ void main() {
     // full-season rule, whichever thresholds the build was given.
     expect(live.rankingMinimumMatches, greaterThanOrEqualTo(seasonScoreFloor));
     expect(live.rankingMinimumMatches, lessThanOrEqualTo(seasonRankingFloor));
-    // Under production rules the clamp has to actually bite: four rounds in,
-    // a five-match floor would be unreachable for every player in the league,
+    // Under production rules the clamp has to actually bite: five rounds in,
+    // a five-match floor would still exclude anyone who missed a weekend,
     // which is how the ranking tab ended up dead. The pilot bar is already at
     // one match, so there is nothing left to climb down from.
     if (!Thresholds.pilot) {

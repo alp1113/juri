@@ -1,3 +1,5 @@
+import 'auth.dart';
+import 'community_actions.dart';
 import 'package:flutter/material.dart';
 import '../app/scope.dart';
 import '../core/theme.dart';
@@ -5,6 +7,7 @@ import '../data/feed_models.dart';
 import '../l10n/strings.dart';
 import '../shared/widgets.dart';
 import 'feed.dart';
+import 'supporter.dart';
 
 /// Past this the indentation eats the phone. Deeper replies still nest in the
 /// data — the thread keeps its true shape — they just stop stepping right.
@@ -68,6 +71,7 @@ class _ThreadScreenState extends State<ThreadScreen> {
   }
 
   Future<void> _send() async {
+    if (!await ensureContributor(context) || !mounted) return;
     final scope = AppScope.of(context);
     final remote = scope.remote;
     final body = _composer.text.trim();
@@ -128,10 +132,7 @@ class _ThreadScreenState extends State<ThreadScreen> {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          Tr.t('threadTitle'),
-          style: const TextStyle(fontSize: 14),
-        ),
+        title: Text(Tr.t('threadTitle'), style: const TextStyle(fontSize: 14)),
       ),
       body: Column(
         children: [
@@ -321,8 +322,9 @@ class _ReplyRow extends StatelessWidget {
               ? null
               : Border(
                   left: BorderSide(
-                    color: JuriTheme.clubColor(reply.authorClubId)
-                        .withValues(alpha: .5),
+                    color: JuriTheme.clubColor(
+                      reply.authorClubId,
+                    ).withValues(alpha: .5),
                     width: 2,
                   ),
                 ),
@@ -335,18 +337,27 @@ class _ReplyRow extends StatelessWidget {
                 ClubBadge(club, size: 18, linked: false),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Text(
-                    reply.mine
-                        ? Tr.t('yourTake')
-                        : reply.authorName ?? '?',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: JuriTheme.gold,
-                    ),
-                  ),
+                  child: reply.mine
+                      ? Text(
+                          Tr.t('yourTake'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: JuriTheme.gold,
+                          ),
+                        )
+                      : SupporterLink(
+                          userId: reply.authorId,
+                          name: reply.authorName ?? '?',
+                          clubId: reply.authorClubId,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: JuriTheme.gold,
+                          ),
+                        ),
                 ),
                 Text(
                   formatMatchDate(reply.updatedAt),
@@ -355,7 +366,16 @@ class _ReplyRow extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Text(reply.body, style: const TextStyle(fontSize: 13, height: 1.45)),
+            Text(reply.body, style: const TextStyle(fontSize: 14, height: 1.5)),
+            if (!reply.mine && scope.community != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => reportContent(context, reply.id, 'reply'),
+                  icon: const Icon(Icons.flag_outlined, size: 16),
+                  label: const Text('Bildir'),
+                ),
+              ),
             Row(
               children: [
                 VoteBar(
@@ -363,13 +383,17 @@ class _ReplyRow extends StatelessWidget {
                   dislikeCount: reply.dislikeCount,
                   myVote: reply.myVote,
                   onVote: (v) async {
-                    final remote = scope.remote;
+                    if (!await ensureContributor(context) || !context.mounted) {
+                      return;
+                    }
+                    final remote = AppScope.of(context).remote;
                     if (remote == null) return;
+                    scope.tick();
                     try {
                       await remote.voteOnReply(reply, v);
-                      scope.tick();
                     } catch (_) {
                       if (context.mounted) showSaveError(context);
+                      rethrow;
                     }
                   },
                 ),

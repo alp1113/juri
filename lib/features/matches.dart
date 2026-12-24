@@ -5,7 +5,10 @@ import '../data/match_models.dart';
 import '../data/models.dart';
 import '../l10n/strings.dart';
 import '../shared/widgets.dart';
+import 'match_rating.dart';
+import 'take.dart';
 import 'performance.dart';
+import 'coaches.dart';
 
 void openMatch(BuildContext context, Match match) =>
     openPage(context, MatchScreen(match: match));
@@ -55,6 +58,104 @@ class FixtureRow extends StatelessWidget {
   }
 }
 
+/// A fixture in a ranking: where it placed, who played, what it scored.
+///
+/// The scoreline alone is not the story on this list — an 1–1 can outrank a
+/// 4–0 — so the row leads with the badges and lets the supporter score sit
+/// where a rank column expects it.
+class RankedMatchRow extends StatelessWidget {
+  final Match match;
+  final int? rank;
+  final double? score;
+  final String? caption;
+  const RankedMatchRow({
+    super.key,
+    required this.match,
+    this.rank,
+    this.score,
+    this.caption,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = AppScope.of(context).repository;
+    final home = repo.club(match.homeClubId);
+    final away = repo.club(match.awayClubId);
+    return Pressable(
+      onTap: () => openMatch(context, match),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          children: [
+            if (rank != null)
+              SizedBox(
+                width: 30,
+                child: Text(
+                  rank!.toString().padLeft(2, '0'),
+                  style: const TextStyle(fontSize: 12, color: JuriTheme.muted),
+                ),
+              ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      ClubBadge(home, size: 22, linked: false),
+                      const SizedBox(width: 6),
+                      Text(
+                        match.result,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      ClubBadge(away, size: 22, linked: false),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${home.shortName.isEmpty ? home.name : home.shortName}'
+                          ' – '
+                          '${away.shortName.isEmpty ? away.name : away.shortName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    caption ?? formatMatchDate(match.kickoff),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: JuriTheme.muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (score != null)
+              ScoreChip(score!)
+            else
+              Text(
+                Tr.t('emptyScore'),
+                style: const TextStyle(fontSize: 13, color: JuriTheme.muted),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class FixturesScreen extends StatelessWidget {
   const FixturesScreen({super.key});
   @override
@@ -64,10 +165,7 @@ class FixturesScreen extends StatelessWidget {
       ..sort((a, b) => b.kickoff.compareTo(a.kickoff));
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          Tr.t('fixtures'),
-          style: const TextStyle(fontSize: 14),
-        ),
+        title: Text(Tr.t('fixtures'), style: const TextStyle(fontSize: 14)),
       ),
       body: fixtures.isEmpty
           ? EmptyView(title: Tr.t('noResults'), body: Tr.t('noResultsBody'))
@@ -129,11 +227,22 @@ class _MatchScreenState extends State<MatchScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 36),
         children: [
-          if (match.isDemo) ...[
-            const DemoBanner(),
-            const SizedBox(height: 16),
-          ],
+          if (match.isDemo) ...[const DemoBanner(), const SizedBox(height: 16)],
           _Scoreboard(match: match, home: home, away: away),
+          // The verdict on the fixture itself sits above the team sheet: it is
+          // the one thing on this screen everybody who watched can answer,
+          // whereas rating a player asks you to have watched a specific one.
+          const SizedBox(height: 18),
+          MatchScoreCard(match: match),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => openTakePlayerPicker(context, match),
+            icon: const Icon(Icons.person_outline),
+            label: const Text('Oyuncuları hızlıca puanla'),
+          ),
+          SectionHeading(Tr.t('matchNotes')),
+          MatchNotes(match: match),
+          MatchCoachStrip(match: match),
           if (match.events.isNotEmpty) ...[
             SectionHeading(Tr.t('matchEvents')),
             Text(
@@ -173,9 +282,7 @@ class _MatchScreenState extends State<MatchScreen> {
               title: Tr.t('cameOn'),
               count: onPitch.length,
               accent: JuriTheme.clubColor(selected),
-              children: [
-                for (final a in onPitch) _row(context, a),
-              ],
+              children: [for (final a in onPitch) _row(context, a)],
             ),
           if (benched.isNotEmpty)
             _Group(
@@ -188,10 +295,9 @@ class _MatchScreenState extends State<MatchScreen> {
               note: benched.any((a) => a.participationUnknown)
                   ? Tr.t('participationUnknownBody')
                   : Tr.t('benchListBody'),
-              children: [
-                for (final a in benched) _row(context, a),
-              ],
+              children: [for (final a in benched) _row(context, a)],
             ),
+
           if (repo.matchMeta.hasGaps) ...[
             const SizedBox(height: 24),
             Text(
@@ -230,8 +336,10 @@ class _MatchScreenState extends State<MatchScreen> {
     ];
   }
 
-  Widget _row(BuildContext context, PlayerAppearance appearance) =>
-      LineupRow(key: Key('appearance-${appearance.id}'), appearance: appearance);
+  Widget _row(BuildContext context, PlayerAppearance appearance) => LineupRow(
+    key: Key('appearance-${appearance.id}'),
+    appearance: appearance,
+  );
 }
 
 /// Club-tinted header: both badges, the score, and who was at home.

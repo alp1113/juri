@@ -7,6 +7,7 @@ import '../shared/widgets.dart';
 import 'clubs.dart';
 import 'matches.dart';
 import 'players.dart';
+import 'take.dart';
 
 /// The league's own furniture: the round, the table, the scorers.
 ///
@@ -20,7 +21,9 @@ Match? spotlightMatch(BuildContext context) {
   final clubId = AppScope.of(context).user.clubId;
   final own = clubId == null
       ? const <Match>[]
-      : repo.matchesForClub(clubId).where((m) => m.status == MatchStatus.finished);
+      : repo
+            .matchesForClub(clubId)
+            .where((m) => m.status == MatchStatus.finished);
   if (own.isNotEmpty) return own.first;
   final league = [...repo.matches]
     ..sort((a, b) => b.kickoff.compareTo(a.kickoff));
@@ -58,7 +61,7 @@ class SpotlightCard extends StatelessWidget {
                 if (match.isDemo) DemoLabel(label: Tr.t('demoMatches')),
               ],
             ),
-            const SizedBox(height: 34),
+            const SizedBox(height: 14),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
@@ -76,7 +79,7 @@ class SpotlightCard extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  Tr.t('discover'),
+                  'Tribünleri karşılaştır',
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -89,6 +92,12 @@ class SpotlightCard extends StatelessWidget {
                   color: JuriTheme.gold,
                 ),
               ],
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => openTakePlayerPicker(context, match),
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: const Text('Son maçından bir oyuncuyu puanla'),
             ),
           ],
         ),
@@ -194,7 +203,12 @@ class LeagueLinksBlock extends StatelessWidget {
         // Season statistics used to sit here, at the very bottom of the feed,
         // where readers scrolled past it. It lives on the rankings tab now,
         // as a card rather than a line of text.
-        _link(context, Tr.t('rankings'), const Key('discoverPlayer'), onRankings),
+        _link(
+          context,
+          Tr.t('rankings'),
+          const Key('discoverPlayer'),
+          onRankings,
+        ),
         const SizedBox(height: 20),
         Eyebrow('${repo.meta.season} · ${Tr.t('dataSource').toUpperCase()}'),
         if (repo.matchMeta.provider.isNotEmpty) ...[
@@ -208,19 +222,23 @@ class LeagueLinksBlock extends StatelessWidget {
     );
   }
 
-  Widget _link(BuildContext context, String label, Key key, VoidCallback onTap) =>
-      Pressable(
-        onTap: onTap,
-        child: Row(
-          children: [
-            Text(
-              label,
-              key: key,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-            const Spacer(),
-            const Icon(Icons.arrow_forward, size: 16, color: JuriTheme.gold),
-          ],
+  Widget _link(
+    BuildContext context,
+    String label,
+    Key key,
+    VoidCallback onTap,
+  ) => Pressable(
+    onTap: onTap,
+    child: Row(
+      children: [
+        Text(
+          label,
+          key: key,
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
         ),
-      );
+        const Spacer(),
+        const Icon(Icons.arrow_forward, size: 16, color: JuriTheme.gold),
+      ],
+    ),
+  );
 }

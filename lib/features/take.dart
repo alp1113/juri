@@ -1,3 +1,5 @@
+import 'verdict_result.dart';
+import 'auth.dart';
 import 'package:flutter/material.dart';
 import '../app/scope.dart';
 import '../core/theme.dart';
@@ -7,6 +9,7 @@ import '../data/models.dart';
 import '../l10n/strings.dart';
 import '../shared/widgets.dart';
 import 'feed.dart';
+import 'match_rating.dart';
 
 /// Writing a take: pick a fixture, pick somebody who actually played, score
 /// them, say why.
@@ -61,6 +64,13 @@ void openTakeFlow(BuildContext context) {
                       style: const TextStyle(fontSize: 13),
                     ),
                     subtitle: Text(formatMatchDate(match.kickoff)),
+                    trailing: TextButton(
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        openMatchRating(context, match);
+                      },
+                      child: const Text('Maçı puanla'),
+                    ),
                     onTap: () {
                       Navigator.pop(sheetContext);
                       openTakePlayerPicker(context, match);
@@ -83,49 +93,62 @@ void openTakeComposer(BuildContext context, PlayerAppearance appearance) =>
 
 /// Only players the fixture data proves were on the pitch. An unused
 /// substitute cannot be judged, so they are not offered.
-class TakePlayerPicker extends StatelessWidget {
+class TakePlayerPicker extends StatefulWidget {
   final Match match;
   const TakePlayerPicker({super.key, required this.match});
+  @override
+  State<TakePlayerPicker> createState() => _TakePlayerPickerState();
+}
 
+class _TakePlayerPickerState extends State<TakePlayerPicker> {
+  String query = '';
   @override
   Widget build(BuildContext context) {
-    final repo = AppScope.of(context).repository;
-    final rateable = repo
-        .appearancesForMatch(match.id)
-        .where((a) => a.reviewPermitted)
-        .toList();
+    final scope = AppScope.of(context);
+    final repo = scope.repository;
+    final match = widget.match;
+    final rateable = repo.appearancesForMatch(match.id).where((a) {
+      final player = repo.player(a.playerId);
+      return a.reviewPermitted &&
+          player != null &&
+          normalizeSearch(player.name).contains(normalizeSearch(query));
+    }).toList();
+    final clubs = [match.homeClubId, match.awayClubId];
+    if (clubs.last == scope.user.clubId) clubs.insert(0, clubs.removeLast());
     return Scaffold(
-      appBar: AppBar(
-        title: Text(Tr.t('pickPlayer'), style: const TextStyle(fontSize: 14)),
-      ),
+      appBar: AppBar(title: Text(Tr.t('pickPlayer'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 36),
         children: [
           Text(
-            Tr.t('pickPlayerBody'),
-            style: const TextStyle(
-              color: JuriTheme.muted,
-              fontSize: 13,
-              height: 1.5,
+            '${repo.club(match.homeClubId).shortName} ${match.result} ${repo.club(match.awayClubId).shortName}',
+            style: const TextStyle(color: JuriTheme.muted),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('takePlayerSearch'),
+            onChanged: (v) => setState(() => query = v),
+            decoration: const InputDecoration(
+              hintText: 'Oyuncu ara',
+              prefixIcon: Icon(Icons.search),
             ),
           ),
-          const SizedBox(height: 16),
           if (rateable.isEmpty)
-            EmptyView(
-              title: Tr.t('noLineup'),
-              body: Tr.t('noAppearancesBody'),
+            const EmptyView(
+              title: 'Oyuncu bulunamadı',
+              body: 'Başka bir isim dene.',
             ),
-          for (final clubId in [match.homeClubId, match.awayClubId]) ...[
-            SectionHeading(repo.club(clubId).name),
+          for (final clubId in clubs) ...[
+            if (rateable.any((a) => a.clubId == clubId))
+              SectionHeading(repo.club(clubId).name),
             for (final a in rateable.where((a) => a.clubId == clubId))
-              if (repo.player(a.playerId) != null)
-                PlayerRow(
-                  key: Key('takeFor-${a.id}'),
-                  player: repo.player(a.playerId)!,
-                  club: repo.club(clubId),
-                  subtitle: appearanceStatus(a, includeRole: false),
-                  onTap: () => openTakeComposer(context, a),
-                ),
+              PlayerRow(
+                key: Key('takeFor-${a.id}'),
+                player: repo.player(a.playerId)!,
+                club: repo.club(clubId),
+                subtitle: appearanceStatus(a, includeRole: false),
+                onTap: () => openTakeComposer(context, a),
+              ),
           ],
         ],
       ),
@@ -173,6 +196,7 @@ class _TakeComposerScreenState extends State<TakeComposerScreen> {
   }
 
   Future<void> _save() async {
+    if (!await ensureContributor(context) || !mounted) return;
     final scope = AppScope.of(context);
     if (score == null) {
       ScaffoldMessenger.of(
@@ -193,11 +217,13 @@ class _TakeComposerScreenState extends State<TakeComposerScreen> {
         juriNotu: body.text,
       );
       scope.tick();
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(Tr.t('takeSaved'))));
-      Navigator.pop(context);
+      if (mounted) {
+        showVerdictResult(
+          context,
+          matchId: widget.appearance.matchId,
+          appearanceId: widget.appearance.id,
+        );
+      }
     } catch (_) {
       if (mounted) {
         showSaveError(context);
@@ -226,7 +252,7 @@ class _TakeComposerScreenState extends State<TakeComposerScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(24, 8, 24, 40),
         children: [
-          Headline(Tr.t('takeTitle'), size: 40),
+          Headline(Tr.t('takeTitle'), size: 32),
           const SizedBox(height: 14),
           Text(
             Tr.t('takeBody'),
@@ -345,21 +371,9 @@ class _TakeComposerScreenState extends State<TakeComposerScreen> {
           ),
           const SizedBox(height: 14),
           Text(
-            Tr.t('localNote'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 11, color: JuriTheme.muted),
-          ),
-          const SizedBox(height: 6),
-          Text(
             Tr.t('affiliationSnapshot'),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 10, color: JuriTheme.muted),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            Tr.t('noCommentsBody'),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 10, color: JuriTheme.muted, height: 1.4),
           ),
         ],
       ),
@@ -401,10 +415,7 @@ class PlayerTakes extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   Tr.t('takeEmptyBody'),
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: JuriTheme.muted,
-                  ),
+                  style: const TextStyle(fontSize: 11, color: JuriTheme.muted),
                 ),
               ],
             ),

@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import '../app/scope.dart';
 import '../core/theme.dart';
 import '../data/aggregation.dart';
+import '../data/match_models.dart';
 import '../data/models.dart';
 import '../data/thresholds.dart';
 import '../l10n/strings.dart';
 import '../shared/widgets.dart';
 import 'players.dart';
 import 'clubs.dart';
+import 'matches.dart';
 import 'statistics.dart';
 
 class DiscoveryScreen extends StatefulWidget {
@@ -17,7 +19,11 @@ class DiscoveryScreen extends StatefulWidget {
   State<DiscoveryScreen> createState() => _DiscoveryScreenState();
 }
 
+/// Which of the two things this league ranks the reader is looking at.
+enum RankingBoard { players, matches }
+
 class _DiscoveryScreenState extends State<DiscoveryScreen> {
+  RankingBoard board = RankingBoard.players;
   String query = '';
   String? position, clubId, supporterId;
   int? maxAge;
@@ -125,8 +131,37 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     );
   }
 
+  /// The two things the league ranks. Hidden in search mode, which is a
+  /// player lookup opened from the feed and has no board of its own.
+  Widget _boardSwitch() => Wrap(
+    runSpacing: 8,
+    children: [
+      for (final option in RankingBoard.values)
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            key: Key('board-${option.name}'),
+            label: Text(
+              option == RankingBoard.players
+                  ? Tr.t('boardPlayers')
+                  : Tr.t('boardMatches'),
+            ),
+            selected: board == option,
+            showCheckmark: false,
+            onSelected: (_) {
+              AppScope.of(context).tick();
+              setState(() => board = option);
+            },
+          ),
+        ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
+    if (board == RankingBoard.matches && !widget.searchMode) {
+      return _MatchBoard(header: _boardSwitch());
+    }
     final scope = AppScope.of(context);
     final repo = scope.repository;
     final searching = query.trim().isNotEmpty;
@@ -144,7 +179,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
         )
         .toList();
     final allowed = {for (final p in filtered) p.id};
-    final board = searching
+    final ranked = searching
         ? const <(Player, SeasonAggregate)>[]
         : repo
               .leaderboard(clubId: supporterId)
@@ -152,7 +187,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
               .toList();
     // Community ranking needs a crowd. Until the thresholds are met, rank the
     // reader's own reviews rather than showing an empty flagship screen.
-    final personalBoard = searching || board.isNotEmpty
+    final personalBoard = searching || ranked.isNotEmpty
         ? const <(Player, PersonalSeason)>[]
         : repo
               .personalLeaderboard(scope.user.matchReviews.values)
@@ -163,7 +198,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
         ? filtered
         : personal
         ? [for (final row in personalBoard) row.$1]
-        : [for (final row in board) row.$1];
+        : [for (final row in ranked) row.$1];
     final clubs = query.trim().isEmpty
         ? <Club>[]
         : repo.clubs
@@ -172,9 +207,10 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
               )
               .toList();
     final body = CustomScrollView(
+      key: const PageStorageKey('playerBoard'),
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 0),
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
           sliver: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,9 +228,13 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                   ],
                 ),
                 const SizedBox(height: 14),
+                if (!widget.searchMode) ...[
+                  _boardSwitch(),
+                  const SizedBox(height: 16),
+                ],
                 Headline(
                   personal ? Tr.t('personalTitle') : Tr.t('rankingTitle'),
-                  size: 54,
+                  size: 32,
                 ),
                 const SizedBox(height: 12),
                 Text(
@@ -342,9 +382,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
         if (players.isEmpty)
           SliverToBoxAdapter(
             child: EmptyView(
-              title: searching
-                  ? Tr.t('noResults')
-                  : Tr.t('communityEmpty'),
+              title: searching ? Tr.t('noResults') : Tr.t('communityEmpty'),
               body: searching
                   ? Tr.t('noResultsBody')
                   : Tr.t('personalEmptyBody'),
@@ -482,4 +520,219 @@ class _StatisticsEntry extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The season's fixtures, ranked by what the ground made of them.
+///
+/// A league table ranks results; this ranks the ninety minutes. They are not
+/// the same list, which is the point: a goalless draw between two title
+/// contenders can be the worst match of the season and still be a fine result.
+///
+/// Falls back to the reader's own scores while no fixture has cleared the
+/// publishing threshold, exactly as the player board does — an empty flagship
+/// screen teaches nobody how the app works.
+class _MatchBoard extends StatefulWidget {
+  final Widget header;
+  const _MatchBoard({required this.header});
+  @override
+  State<_MatchBoard> createState() => _MatchBoardState();
+}
+
+class _MatchBoardState extends State<_MatchBoard> {
+  String query = '';
+  String? supporterId;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = AppScope.of(context);
+    final repo = scope.repository;
+    final term = normalizeSearch(query.trim());
+    bool matches(Match m) {
+      if (term.isEmpty) return true;
+      final home = repo.club(m.homeClubId).name;
+      final away = repo.club(m.awayClubId).name;
+      return normalizeSearch('$home $away').contains(term);
+    }
+
+    final community = repo
+        .matchLeaderboard(supporterClubId: supporterId)
+        .where((row) => matches(row.$1))
+        .toList();
+    final personalRows = community.isNotEmpty
+        ? const <(Match, MatchRating)>[]
+        : repo
+              .personalMatchLeaderboard(scope.user.matchRatings.values)
+              .where((row) => matches(row.$1))
+              .toList();
+    final personal = personalRows.isNotEmpty;
+    final body = CustomScrollView(
+      key: const PageStorageKey('matchBoard'),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Eyebrow(
+                      'SÜPER LİG · ${Tr.t('season')}',
+                      color: JuriTheme.gold,
+                    ),
+                    const Spacer(),
+                    if (repo.hasDemoContent) const DemoLabel(),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                widget.header,
+                const SizedBox(height: 16),
+                Headline(
+                  personal
+                      ? Tr.t('matchPersonalTitle')
+                      : Tr.t('matchRankingTitle'),
+                  size: 32,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  personal
+                      ? Tr.t('matchPersonalBody')
+                      : Tr.t('matchRankingBody'),
+                  style: const TextStyle(color: JuriTheme.muted, fontSize: 12),
+                ),
+                if (personal) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: JuriTheme.elevated,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      Tr.fill('communityEmptyBody', {
+                        'n': '${Thresholds.publish}',
+                      }),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        height: 1.45,
+                        color: JuriTheme.muted,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                TextField(
+                  key: const Key('matchSearch'),
+                  onChanged: (v) => setState(() => query = v),
+                  decoration: InputDecoration(
+                    hintText: Tr.t('matchSearchHint'),
+                    prefixIcon: const Icon(Icons.search),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                // Which stand's verdict is being ranked. In personal mode
+                // there is no crowd to slice, so it is hidden rather than left
+                // on screen doing nothing — same rule as the player board.
+                if (!personal)
+                  DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      key: const Key('matchSupporterFilter'),
+                      value: supporterId,
+                      isExpanded: true,
+                      hint: Text(
+                        Tr.t('allSupporters'),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      style: const TextStyle(
+                        fontFamily: 'Manrope',
+                        fontSize: 12,
+                        color: JuriTheme.ink,
+                      ),
+                      items: [
+                        DropdownMenuItem<String>(
+                          value: null,
+                          child: Text(Tr.t('allSupporters')),
+                        ),
+                        ...repo.clubs.map(
+                          (c) => DropdownMenuItem(
+                            value: c.id,
+                            child: Row(
+                              children: [
+                                ClubBadge(c, size: 22, linked: false),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    c.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (v) => setState(() => supporterId = v),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        ),
+        if (community.isEmpty && personalRows.isEmpty)
+          SliverToBoxAdapter(
+            child: EmptyView(
+              title: Tr.t('matchBoardEmpty'),
+              body: Tr.t('matchBoardEmptyBody'),
+            ),
+          ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          sliver: SliverList.builder(
+            itemCount: personal ? personalRows.length : community.length,
+            itemBuilder: (context, i) {
+              if (personal) {
+                final (match, rating) = personalRows[i];
+                return RankedMatchRow(
+                  key: Key('matchRank-${match.id}'),
+                  match: match,
+                  rank: i + 1,
+                  score: rating.score,
+                  caption:
+                      '${formatMatchDate(match.kickoff)} · '
+                      '${Tr.t('yourMatchScore')}',
+                );
+              }
+              final (match, scores) = community[i];
+              final score = supporterId == null
+                  ? scores.genel
+                  : scores.club(supporterId!);
+              return RankedMatchRow(
+                key: Key('matchRank-${match.id}'),
+                match: match,
+                rank: i + 1,
+                score: score.mean,
+                caption:
+                    '${formatMatchDate(match.kickoff)} · '
+                    '${evaluationCount(score.count)}',
+              );
+            },
+          ),
+        ),
+      ],
+    );
+    final remote = scope.remote;
+    if (remote == null) return body;
+    return RefreshIndicator(
+      color: JuriTheme.gold,
+      backgroundColor: JuriTheme.surface,
+      onRefresh: () => remote.refresh(),
+      child: body,
+    );
+  }
 }

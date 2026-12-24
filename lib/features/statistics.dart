@@ -48,8 +48,9 @@ String _boardUnit(String id) => switch (id) {
 String _boardDetail(String id, PlayerSeasonStats s) {
   final matches = '${s.matches} ${Tr.t('unitMatch')}';
   return switch (id) {
-    'goals' || 'assists' || 'contributions' =>
-      '$matches · ${s.minutes} ${Tr.t('unitMinute')}',
+    'goals' ||
+    'assists' ||
+    'contributions' => '$matches · ${s.minutes} ${Tr.t('unitMinute')}',
     'substituteImpact' =>
       '${s.substituteGoals} ${Tr.t('unitGoal')} · '
           '${s.substituteAssists} ${Tr.t('unitAssist')} · '
@@ -289,10 +290,8 @@ class OpinionLeaderRow extends StatelessWidget {
     final leader = board.rows.first;
     return Pressable(
       key: Key('opinion-${board.def.id}'),
-      onTap: () => openPage(
-        context,
-        OpinionBoardScreen(def: board.def, clubId: clubId),
-      ),
+      onTap: () =>
+          openPage(context, OpinionBoardScreen(def: board.def, clubId: clubId)),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 9),
         child: Row(
@@ -331,11 +330,7 @@ class OpinionLeaderRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             if (leader.score.mean != null) ScoreChip(leader.score.mean!),
-            const Icon(
-              Icons.chevron_right,
-              size: 16,
-              color: JuriTheme.muted,
-            ),
+            const Icon(Icons.chevron_right, size: 16, color: JuriTheme.muted),
           ],
         ),
       ),
@@ -363,7 +358,12 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     ];
     final rated = [
       for (final def in OpinionBoards.all)
-        repo.opinionBoard(def, localReviews: reviews, clubId: clubId, limit: 25),
+        repo.opinionBoard(
+          def,
+          localReviews: reviews,
+          clubId: clubId,
+          limit: 25,
+        ),
     ];
     // With no crowd and no ratings of your own, every opinion board is empty.
     // Say that once, at the top, instead of repeating it under five headings.

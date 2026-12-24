@@ -4,6 +4,7 @@ import '../core/theme.dart';
 import '../data/accounts.dart';
 import '../l10n/strings.dart';
 import '../shared/widgets.dart';
+import 'legal.dart';
 
 /// Signing up and signing in.
 ///
@@ -11,7 +12,8 @@ import '../shared/widgets.dart';
 /// fields and a verb, and a supporter who taps the wrong one should not have
 /// to go anywhere to correct it.
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key});
+  final bool returnAfterSignIn;
+  const AuthScreen({super.key, this.returnAfterSignIn = false});
   @override
   State<AuthScreen> createState() => _AuthScreenState();
 }
@@ -34,6 +36,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _submit() async {
     final accounts = AppScope.of(context).accounts;
     if (accounts == null) return;
+    final preferredClub = AppScope.of(context).user.clubId;
     setState(() {
       busy = true;
       errorKey = null;
@@ -51,8 +54,16 @@ class _AuthScreenState extends State<AuthScreen> {
           password: password.text,
         );
       }
-      // The app listens to the gateway, so a successful call re-routes on its
-      // own. Nothing to navigate here.
+      if (accounts.signedIn &&
+          !accounts.profile!.hasClub &&
+          preferredClub != null) {
+        await accounts.chooseClub(preferredClub);
+      }
+      if (mounted && accounts.signedIn && widget.returnAfterSignIn) {
+        Navigator.pop(context, true);
+      } else if (mounted && !accounts.signedIn && creating) {
+        setState(() => errorKey = 'authCheckEmail');
+      }
     } on AccountFailure catch (e) {
       if (mounted) setState(() => errorKey = e.messageKey);
     } catch (_) {
@@ -64,6 +75,9 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+    appBar: widget.returnAfterSignIn
+        ? AppBar(title: const Text('Tribüne katıl'))
+        : null,
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(28, 40, 28, 40),
@@ -119,8 +133,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ? const [AutofillHints.newPassword]
                 : const [AutofillHints.password],
             trailing: IconButton(
-              onPressed: () =>
-                  setState(() => revealPassword = !revealPassword),
+              onPressed: () => setState(() => revealPassword = !revealPassword),
               icon: Icon(
                 revealPassword ? Icons.visibility_off : Icons.visibility,
                 size: 18,
@@ -142,6 +155,28 @@ class _AuthScreenState extends State<AuthScreen> {
                 Tr.t(errorKey!),
                 key: const Key('authError'),
                 style: const TextStyle(fontSize: 12, height: 1.5),
+              ),
+            ),
+          ],
+          if (creating) ...[
+            const SizedBox(height: 18),
+            Text(
+              Tr.t('legalConsent'),
+              style: const TextStyle(
+                fontSize: 11,
+                height: 1.5,
+                color: JuriTheme.muted,
+              ),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                key: const Key('authLegal'),
+                onPressed: () => openPage(context, const LegalScreen()),
+                child: Text(
+                  Tr.t('legal'),
+                  style: const TextStyle(fontSize: 12),
+                ),
               ),
             ),
           ],
@@ -215,4 +250,18 @@ class _AuthScreenState extends State<AuthScreen> {
       ],
     ],
   );
+}
+
+/// Browsing never requires an account. Contributions do, when connected.
+Future<bool> ensureContributor(BuildContext context) async {
+  final scope = AppScope.of(context);
+  if (scope.accounts == null || scope.accounts!.signedIn) return true;
+  final accepted = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(
+      builder: (_) => const AuthScreen(returnAfterSignIn: true),
+    ),
+  );
+  return accepted == true &&
+      context.mounted &&
+      AppScope.of(context).accounts?.profile?.hasClub == true;
 }

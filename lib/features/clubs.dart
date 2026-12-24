@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../l10n/strings.dart';
 import '../shared/widgets.dart';
 import 'players.dart';
+import 'coaches.dart';
 
 class ClubsScreen extends StatefulWidget {
   const ClubsScreen({super.key});
@@ -38,7 +39,7 @@ class _ClubsScreenState extends State<ClubsScreen> {
                   color: JuriTheme.gold,
                 ),
                 const SizedBox(height: 14),
-                Headline(Tr.t('clubTitle'), size: 54),
+                Headline(Tr.t('clubTitle'), size: 32),
                 const SizedBox(height: 12),
                 Text(
                   Tr.t('clubSubtitle'),
@@ -290,8 +291,8 @@ class ClubScreen extends StatelessWidget {
                             Eyebrow('${repo.meta.season}\nSÜPER LİG'),
                           ],
                         ),
-                        const SizedBox(height: 28),
-                        Headline(club.name.toUpperCase(), size: 46),
+                        const SizedBox(height: 18),
+                        Headline(club.name.toUpperCase(), size: 32),
                         const SizedBox(height: 8),
                         Text(
                           club.city,
@@ -318,6 +319,7 @@ class ClubScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+                  ClubStaffRow(clubId: club.id),
                   SectionHeading('${Tr.t('squad')} · ${squad.length}'),
                 ],
               ),

@@ -1,3 +1,4 @@
+import 'helpers/navigation.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -32,31 +33,36 @@ Future<LocalUserState> onboarded({String club = '3604'}) async {
   return LocalUserState(await SharedPreferences.getInstance());
 }
 
-LocalFeedRepository feedFor(LocalFootballRepository repo, LocalUserState user) =>
-    LocalFeedRepository(football: repo, user: user);
+LocalFeedRepository feedFor(
+  LocalFootballRepository repo,
+  LocalUserState user,
+) => LocalFeedRepository(football: repo, user: user);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   _thresholdGuards();
   _communityScoreTests();
 
-  test('Every moment restates something the fixture file actually published', () {
-    final repo = realRepo();
-    final moments = feedFor(repo, LocalUserState(_FakePrefs())).moments;
-    expect(moments, isNotEmpty);
-    for (final moment in moments) {
-      final match = repo.match(moment.matchId);
-      expect(match, isNotNull, reason: '${moment.id} has no fixture');
-      expect(match!.status, MatchStatus.finished);
-      if (moment.playerId != null) {
-        expect(
-          repo.player(moment.playerId!),
-          isNotNull,
-          reason: '${moment.id} names a player the squad data does not carry',
-        );
+  test(
+    'Every moment restates something the fixture file actually published',
+    () {
+      final repo = realRepo();
+      final moments = feedFor(repo, LocalUserState(_FakePrefs())).moments;
+      expect(moments, isNotEmpty);
+      for (final moment in moments) {
+        final match = repo.match(moment.matchId);
+        expect(match, isNotNull, reason: '${moment.id} has no fixture');
+        expect(match!.status, MatchStatus.finished);
+        if (moment.playerId != null) {
+          expect(
+            repo.player(moment.playerId!),
+            isNotNull,
+            reason: '${moment.id} names a player the squad data does not carry',
+          );
+        }
       }
-    }
-  });
+    },
+  );
 
   test('Hat-tricks and red cards match a direct count over the raw file', () {
     final repo = realRepo();
@@ -93,7 +99,7 @@ void main() {
   test('A fixture whose events do not add up gets no running-score moment', () {
     final repo = realRepo();
     final moments = feedFor(repo, LocalUserState(_FakePrefs())).moments;
-    // Four of the scraped fixtures publish fewer goal events than their own
+    // Five of the scraped fixtures publish fewer goal events than their own
     // scoreline. Replaying those events would invent a match, so comeback and
     // late-winner moments must not appear for them.
     final incomplete = <String>{};
@@ -110,8 +116,7 @@ void main() {
     }
     expect(incomplete, isNotEmpty, reason: 'fixture gaps are the point here');
     final timeline = moments.where(
-      (m) =>
-          m.kind == MomentKind.comeback || m.kind == MomentKind.lateWinner,
+      (m) => m.kind == MomentKind.comeback || m.kind == MomentKind.lateWinner,
     );
     for (final moment in timeline) {
       expect(incomplete.contains(moment.matchId), isFalse);
@@ -129,9 +134,7 @@ void main() {
     }
   });
 
-  testWidgets('The feed invents nobody: every take in it is the reader own', (
-    tester,
-  ) async {
+  testWidgets('A written take appears on home and Sözler', (tester) async {
     final repo = realRepo();
     final user = await onboarded();
     final feed = feedFor(repo, user);
@@ -142,7 +145,8 @@ void main() {
       juriNotu: 'Ligin en iyisi, tartışmaya kapalı.',
     );
     final items = feed.feed(filter: FeedFilter.league, supporterClubId: '3604');
-    final takes = items.whereType<TakeItem>().map((i) => i.take).toList();
+    expect(items.whereType<TakeItem>(), hasLength(1));
+    final takes = feed.allTakes;
     expect(takes, isNotEmpty);
     for (final take in takes) {
       expect(take.mine, isTrue);
@@ -150,17 +154,62 @@ void main() {
       expect(take.authorClubId, '3604');
     }
     expect(feed.takesAreLocalOnly, isTrue);
-    // A rating without a note is not a take and must not reach the feed.
+    // A rating without a note is not a take and must not reach Sözler.
     final silent = repo.appearances.firstWhere(
       (a) => a.reviewPermitted && a.id != appearance.id,
     );
     await user.saveReview(appearanceId: silent.id, genelPuan: 7);
+    expect(feed.allTakes.length, takes.length);
+  });
+
+  test(
+    'A take the server has accepted is no longer captioned as local',
+    () async {
+      final repo = realRepo();
+      final user = await onboarded();
+      final appearance = repo.appearances.firstWhere((a) => a.reviewPermitted);
+      await user.saveReview(
+        appearanceId: appearance.id,
+        genelPuan: 9,
+        juriNotu: 'Ligin en iyisi, tartışmaya kapalı.',
+      );
+      final published = {appearance.id};
+      final feed = LocalFeedRepository(
+        football: repo,
+        user: user,
+        isPublished: (id) => published.contains(id),
+      );
+      expect(feed.allTakes.single.published, isTrue);
+      expect(feed.takesAreLocalOnly, isFalse);
+    },
+  );
+
+  test('The local-only caption is for builds without a server', () {
+    Take own({bool published = false}) => Take(
+      id: 't',
+      authorId: 'me',
+      authorClubId: '3604',
+      appearanceId: 'a',
+      playerId: 'p',
+      matchId: 'm',
+      clubId: '3604',
+      body: 'goat',
+      score: 8,
+      createdAt: DateTime.utc(2026, 9, 8),
+      mine: true,
+      published: published,
+    );
+    expect(own().locallyUnpublished(hasServer: false), isTrue);
+    expect(own().locallyUnpublished(hasServer: true), isFalse);
     expect(
-      feed
-          .feed(filter: FeedFilter.league, supporterClubId: '3604')
-          .whereType<TakeItem>()
-          .length,
-      takes.length,
+      own().locallyUnpublished(hasServer: true, publishFailed: true),
+      isTrue,
+    );
+    expect(
+      own(
+        published: true,
+      ).locallyUnpublished(hasServer: true, publishFailed: true),
+      isFalse,
     );
   });
 
@@ -169,10 +218,10 @@ void main() {
   ) async {
     final repo = realRepo();
     final user = await onboarded();
-    final items = feedFor(repo, user).feed(
-      filter: FeedFilter.myClub,
-      supporterClubId: '3604',
-    );
+    final items = feedFor(
+      repo,
+      user,
+    ).feed(filter: FeedFilter.myClub, supporterClubId: '3604');
     final content = items.where((i) => i is! EditorialItem).toList();
     expect(content, isNotEmpty);
     for (final item in content) {
@@ -205,50 +254,95 @@ void main() {
     }
   });
 
-  testWidgets('Writing a take from the feed keeps the attribute ratings intact', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 2200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final repo = realRepo();
-    final user = await onboarded();
-    final appearance = repo.appearances.firstWhere(
-      (a) => a.reviewPermitted && a.templateId == 'outfield.v1',
-    );
-    // The composer never asks about attributes, so it must carry through the
-    // ones the full rating form already collected instead of wiping them.
-    await user.saveReview(
-      appearanceId: appearance.id,
-      genelPuan: 6,
-      attributes: const {'pas': 8},
-    );
-    await tester.pumpWidget(
-      AppScope(
-        repository: repo,
-        user: user,
-        child: MaterialApp(
-          theme: JuriTheme.theme,
-          home: TakeComposerScreen(appearance: appearance),
+  testWidgets(
+    'Writing a take from the feed keeps the attribute ratings intact',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 2200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = realRepo();
+      final user = await onboarded();
+      final appearance = repo.appearances.firstWhere(
+        (a) => a.reviewPermitted && a.templateId == 'outfield.v1',
+      );
+      // The composer never asks about attributes, so it must carry through the
+      // ones the full rating form already collected instead of wiping them.
+      await user.saveReview(
+        appearanceId: appearance.id,
+        genelPuan: 6,
+        attributes: const {'pas': 8},
+      );
+      await tester.pumpWidget(
+        AppScope(
+          repository: repo,
+          user: user,
+          child: MaterialApp(
+            theme: JuriTheme.theme,
+            home: TakeComposerScreen(appearance: appearance),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('takeBody')),
-      'Doksan dakika boyunca oyunu o kurdu.',
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('saveTake')));
-    await tester.pumpAndSettle();
-    final saved = user.reviewFor(appearance.id)!;
-    expect(saved.juriNotu, 'Doksan dakika boyunca oyunu o kurdu.');
-    expect(saved.attributes['pas'], 8);
-    expect(saved.genelPuan, 6);
-  });
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('takeBody')),
+        'Doksan dakika boyunca oyunu o kurdu.',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('saveTake')));
+      await tester.pumpAndSettle();
+      final saved = user.reviewFor(appearance.id)!;
+      expect(saved.juriNotu, 'Doksan dakika boyunca oyunu o kurdu.');
+      expect(saved.attributes['pas'], 8);
+      expect(saved.genelPuan, 6);
+    },
+  );
 
-  testWidgets('The feed tab renders under every filter and shows a written take', (
+  testWidgets(
+    'Rating a player from a moment opens the form with attribute analysis',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = realRepo();
+      final user = await onboarded();
+      final items = feedFor(
+        repo,
+        user,
+      ).feed(filter: FeedFilter.forYou, supporterClubId: '3604');
+      String? appearanceId;
+      for (final item in items) {
+        if (item is! MomentItem) continue;
+        final playerId = item.moment.playerId;
+        if (playerId == null) continue;
+        final appearance = repo
+            .appearancesForMatch(item.moment.matchId)
+            .where((a) => a.playerId == playerId)
+            .firstOrNull;
+        if (appearance != null && appearance.reviewPermitted) {
+          appearanceId = appearance.id;
+          break;
+        }
+      }
+      expect(appearanceId, isNotNull);
+      await tester.pumpWidget(JuriApp(repository: repo, user: user));
+      await tester.pumpAndSettle();
+      final rate = find.byKey(Key('rateMoment-$appearanceId'));
+      await tester.scrollUntilVisible(
+        rate,
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(rate);
+      await tester.pumpAndSettle();
+      expect(find.text(Tr.t('analyzePlayer')), findsOneWidget);
+      expect(find.byKey(const Key('saveReview')), findsOneWidget);
+      expect(find.byKey(const Key('saveTake')), findsNothing);
+    },
+  );
+
+  testWidgets('The feed includes supporter opinions under every filter', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -273,28 +367,23 @@ void main() {
     );
     await tester.pumpWidget(JuriApp(repository: repo, user: user));
     await tester.pumpAndSettle();
-    // The feed identifies itself by its eyebrow now; the 54pt headline that
-    // used to sit here was most of a phone screen above the first card.
     expect(find.text(Tr.t('leagueVoice')), findsOneWidget);
+    expect(find.byKey(const Key('writeTake')), findsNothing);
+    expect(find.text('Bu maçta farkı o yarattı.'), findsOneWidget);
     for (final filter in FeedFilter.values) {
       await tester.tap(find.byKey(Key('filter-${filter.name}')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'filter ${filter.name}');
     }
-    await tester.tap(find.byKey(const Key('filter-myClub')));
+    await openTab(tester, Tr.t('posts'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Bu maçta farkı o yarattı.'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
+    expect(find.byKey(const Key('writeTake')), findsOneWidget);
     expect(find.text('Bu maçta farkı o yarattı.'), findsOneWidget);
-    // No server, so the card must not imply the take reached anybody.
     expect(find.text(Tr.t('localPreview')), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Other supporters takes join the feed and keep their author', (
+  testWidgets('Other supporters takes join Sözler and keep their author', (
     tester,
   ) async {
     final repo = realRepo();
@@ -336,34 +425,39 @@ void main() {
       user: user,
       remoteTakes: () => [other, echoOfMine],
     );
-    final takes = feed
-        .feed(filter: FeedFilter.league, supporterClubId: '3604')
-        .whereType<TakeItem>()
-        .map((i) => i.take)
-        .toList();
+    final takes = feed.allTakes;
     expect(takes.map((t) => t.id), ['remote-1']);
     expect(takes.first.authorName, 'baran_07');
     expect(takes.first.published, isTrue);
-    // With a published take in the feed, the local-only disclaimer must go.
     expect(feed.takesAreLocalOnly, isFalse);
+    expect(
+      feed
+          .feed(filter: FeedFilter.league, supporterClubId: '3604')
+          .whereType<TakeItem>(),
+      hasLength(1),
+    );
   });
 
   test('A server row becomes a take with its author and like state', () {
-    final take = Take.fromRow({
-      'id': 'r1',
-      'user_id': 'u1',
-      'appearance_id': 'a1',
-      'match_id': 'm1',
-      'player_id': 'p1',
-      'club_id': '3604',
-      'supporter_club_id': '3592',
-      'genel_puan': 7.5,
-      'body': 'İyi maçtı.',
-      'like_count': 3,
-      'created_at': '2026-09-06T18:00:00Z',
-      'edited_at': null,
-      'profiles': {'username': 'deniz_1903'},
-    }, currentUserId: 'u2', myVotes: {'r1': 1});
+    final take = Take.fromRow(
+      {
+        'id': 'r1',
+        'user_id': 'u1',
+        'appearance_id': 'a1',
+        'match_id': 'm1',
+        'player_id': 'p1',
+        'club_id': '3604',
+        'supporter_club_id': '3592',
+        'genel_puan': 7.5,
+        'body': 'İyi maçtı.',
+        'like_count': 3,
+        'created_at': '2026-09-06T18:00:00Z',
+        'edited_at': null,
+        'profiles': {'username': 'deniz_1903'},
+      },
+      currentUserId: 'u2',
+      myVotes: {'r1': 1},
+    );
     expect(take.authorName, 'deniz_1903');
     expect(take.likedByMe, isTrue);
     expect(take.dislikedByMe, isFalse);
@@ -486,9 +580,7 @@ void _communityScoreTests() {
     final repo = realRepo();
     final appearance = repo.appearances.firstWhere((a) => a.reviewPermitted);
     expect(repo.hasDemoContent, isFalse);
-    repo.adoptCommunityReviews([
-      _communityReview(appearance.id, 'user-1', 9),
-    ]);
+    repo.adoptCommunityReviews([_communityReview(appearance.id, 'user-1', 9)]);
     // hasDemoContent means *bundled* mock-up content. Folding server ratings
     // into it would put a DEMO label on the realest data in the app.
     expect(repo.hasDemoContent, isFalse);

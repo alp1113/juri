@@ -197,7 +197,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 // club, so a device that thinks it has one
                                 // while the account does not would be able to
                                 // rate and never publish.
-                                await scope.accounts?.chooseClub(selected!.id);
+                                if (scope.accounts?.signedIn == true) {
+                                  await scope.accounts!.chooseClub(
+                                    selected!.id,
+                                  );
+                                }
                                 await scope.user.chooseClub(selected!.id);
                               } catch (_) {
                                 if (context.mounted) {

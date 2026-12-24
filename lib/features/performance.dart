@@ -41,15 +41,13 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
     final own = scope.user.reviewFor(appearance.id);
     final canShow = reveal || own != null;
     final scores = repo.appearanceScores(appearance);
-    final reviews = [
-      ...repo.reviewsForAppearance(appearance.id),
-      ?own,
-    ].where((r) {
+    final reviews = [...repo.reviewsForAppearance(appearance.id), ?own].where((
+      r,
+    ) {
       if (scope.user.blockedUsers.contains(r.userId)) return false;
       if (clubOnly) return r.supporterClubId == appearance.clubId;
       return true;
-    }).toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    }).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     return Scaffold(
       appBar: AppBar(
@@ -149,7 +147,7 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
                   : null,
               child: Text(
                 match.reviewsOpen && appearance.reviewPermitted
-                    ? Tr.t('rate')
+                    ? 'Bu performansı puanla'
                     : Tr.t('ratingClosed'),
               ),
             )
@@ -225,7 +223,10 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
         children: [
           Headline(formatScore(own.genelPuan), size: 40, color: JuriTheme.gold),
           const SizedBox(height: 6),
-          Text(Tr.t('localPreview'), style: const TextStyle(fontSize: 11, color: JuriTheme.muted)),
+          Text(
+            Tr.t('localPreview'),
+            style: const TextStyle(fontSize: 11, color: JuriTheme.muted),
+          ),
           if (own.juriNotu != null) ...[
             const SizedBox(height: 10),
             Text(own.juriNotu!),
@@ -267,7 +268,9 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
                       ),
                     );
                     if (ok == true && context.mounted) {
-                      await AppScope.of(context).user.deleteReview(own.appearanceId);
+                      await AppScope.of(
+                        context,
+                      ).user.deleteReview(own.appearanceId);
                     }
                   },
                   child: Text(Tr.t('deleteReview')),
@@ -287,10 +290,10 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
   ) {
     final scope = AppScope.of(context);
     final local = review.userId == localUserId;
-    final user = local
-        ? null
-        : scope.repository.demoUser(review.userId);
-    final name = local ? Tr.t('yourReview') : (user?.displayName ?? review.userId);
+    final user = local ? null : scope.repository.demoUser(review.userId);
+    final name = local
+        ? Tr.t('yourReview')
+        : (user?.displayName ?? review.userId);
     final support = scope.repository.club(review.supporterClubId);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -331,7 +334,8 @@ class _PerformanceScreenState extends State<PerformanceScreen> {
           Text(
             [
               formatMatchDateLong(review.createdAt),
-              if (review.edited) '${Tr.t('edited')} ${formatMatchDate(review.editedAt!)}',
+              if (review.edited)
+                '${Tr.t('edited')} ${formatMatchDate(review.editedAt!)}',
             ].join(' · '),
             style: const TextStyle(fontSize: 10, color: JuriTheme.muted),
           ),

@@ -17,7 +17,10 @@ Future<void> main() async {
   SupabaseClient? client;
   if (Backend.configured) {
     try {
-      await Supabase.initialize(url: Backend.url, publishableKey: Backend.publishableKey);
+      await Supabase.initialize(
+        url: Backend.url,
+        publishableKey: Backend.publishableKey,
+      );
       client = Supabase.instance.client;
     } catch (_) {
       // A build that cannot reach Supabase still runs: the football data is

@@ -2,7 +2,8 @@
 __pycache__/
 *.pyc
 .DS_Store
-data/
+# Leading slash matters: a bare data/ also swallows lib/data/, the app source.
+/data/
 *.egg-info/
 .dart_tool/
 .flutter-plugins-dependencies
@@ -38,6 +39,7 @@ docs/
 # Schema and auth configuration. RLS is the entire security boundary, and
 # config.toml records which auth protections are currently off.
 supabase/
+test/sql/
 
 # Scrapers pointed at arsiv.mackolik.com, transfermarkt.com.tr and tff.org.
 tff_scraper/
@@ -47,6 +49,7 @@ normalize.py
 requirements.txt
 tools/cache_assets.py
 tools/cache_portraits.py
+tools/cache_staff_photos.py
 tools/generate_brand.py
 
 # Badges, stadium photos and portraits fetched from those same sources.

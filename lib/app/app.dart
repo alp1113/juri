@@ -4,13 +4,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/theme.dart';
 import '../data/accounts.dart';
+import '../data/community.dart';
 import '../data/local_state.dart';
+import '../data/profiles.dart';
 import '../data/remote_takes.dart';
 import '../data/repository.dart';
 import '../l10n/strings.dart';
 import '../shared/widgets.dart';
-import '../features/auth.dart';
 import '../features/onboarding.dart';
+import '../features/links.dart';
 import 'navigation.dart';
 import 'scope.dart';
 
@@ -27,32 +29,97 @@ class JuriApp extends StatefulWidget {
   State<JuriApp> createState() => _JuriAppState();
 }
 
-class _JuriAppState extends State<JuriApp> {
+class _JuriAppState extends State<JuriApp> with WidgetsBindingObserver {
+  final navigatorKey = GlobalKey<NavigatorState>();
+  String? pendingLink;
+  bool openingLink = false;
   FootballRepository? repository;
   LocalUserState? user;
   SupabaseAccounts? accounts;
   RemoteTakes? remote;
+  CommunityService? community;
+  SupabaseProfiles? profiles;
   bool error = false;
   String? syncedProfileId;
+  int syncGeneration = 0;
+  SharedPreferences? preferences;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    pendingLink =
+        communityPath(Uri.base.toString()) ??
+        communityPath(
+          WidgetsBinding.instance.platformDispatcher.defaultRouteName,
+        );
     _load();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    syncGeneration++;
+    remote?.deactivate();
+    community?.deactivate();
     accounts?.removeListener(_onAccountChanged);
+    accounts?.dispose();
     super.dispose();
+  }
+
+  /// Coming back to the app is the likeliest moment for signal to have
+  /// returned, so anything still waiting goes up without being asked.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && (remote?.failedCount ?? 0) > 0) {
+      unawaited(sweepUploads(user!, remote));
+    }
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation information) async {
+    final path = communityPath(information.uri.toString());
+    if (path == null) return false;
+    pendingLink = path;
+    _openLinkWhenReady();
+    return true;
+  }
+
+  void _openLinkWhenReady() {
+    if (pendingLink == null ||
+        user?.clubId == null ||
+        repository == null ||
+        openingLink) {
+      return;
+    }
+    openingLink = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      openingLink = false;
+      if (!mounted ||
+          pendingLink == null ||
+          navigatorKey.currentState == null) {
+        return;
+      }
+      final path = pendingLink!;
+      pendingLink = null;
+      navigatorKey.currentState!.push(
+        MaterialPageRoute(builder: (_) => SharedDestination(path: path)),
+      );
+    });
   }
 
   Future<void> _load() async {
     setState(() => error = false);
     try {
       final repo = widget.repository ?? await LocalFootballRepository.load();
+      preferences =
+          widget.user?.preferences ?? await SharedPreferences.getInstance();
       final state =
-          widget.user ?? LocalUserState(await SharedPreferences.getInstance());
+          widget.user ??
+          LocalUserState(
+            preferences!,
+            accountId: widget.client == null ? null : 'guest',
+          );
       if (!mounted) return;
       final client = widget.client;
       setState(() {
@@ -60,7 +127,7 @@ class _JuriAppState extends State<JuriApp> {
         user = state;
         if (client != null) {
           accounts = SupabaseAccounts(client)..addListener(_onAccountChanged);
-          remote = RemoteTakes(client: client, football: repo);
+          profiles = SupabaseProfiles(client);
         }
       });
       _onAccountChanged();
@@ -69,103 +136,137 @@ class _JuriAppState extends State<JuriApp> {
     }
   }
 
-  /// Brings the device into line with the account.
-  ///
-  /// The server is authoritative for who you support, because that is what its
-  /// policies check when you try to say something. Ratings are reconciled both
-  /// ways by [_sync].
+  /// Each account gets a separate object and namespace. Old async work can
+  /// finish only against its original account; it never obtains the next one.
   void _onAccountChanged() {
     final gateway = accounts;
-    final state = user;
-    if (gateway == null || state == null) return;
+    if (gateway == null || preferences == null || repository == null) return;
+    if (gateway.restoring) return;
     final profile = gateway.profile;
-    if (profile == null) {
-      syncedProfileId = null;
-      remote?.clear();
+    final identity = profile?.id ?? 'guest';
+    if (syncedProfileId == identity) {
+      if (profile?.clubId != null && profile!.clubId != user!.clubId) {
+        unawaited(user!.changeClub(profile.clubId!));
+      }
       return;
     }
-    if (profile.clubId != null && profile.clubId != state.clubId) {
-      state.changeClub(profile.clubId!).catchError((_) {});
-    }
-    if (syncedProfileId == profile.id) return;
-    syncedProfileId = profile.id;
-    unawaited(_sync(state, profile));
+    final generation = ++syncGeneration;
+    remote?.deactivate();
+    community?.deactivate();
+    final state = LocalUserState(preferences!, accountId: identity);
+    final server = RemoteTakes(client: widget.client!, football: repository!);
+    setState(() {
+      syncedProfileId = identity;
+      user = state;
+      remote = server;
+      community = CommunityService(widget.client!);
+    });
+    unawaited(_sync(state, profile, server, generation));
+    unawaited(community!.refresh());
   }
 
-  /// Reconciles the device with the account, in that order: down, then up.
-  ///
-  /// Pulling first is the whole point. A device signing in for the first time
-  /// holds nothing — a new browser, a reinstall, or the same phone's
-  /// home-screen app, which iOS gives storage entirely separate from Safari's
-  /// — while the account holds everything. Pushing without pulling leaves that
-  /// reader staring at an empty profile and concluding their ratings are gone.
-  ///
-  /// Then push, because the reverse case is just as real: someone who rated
-  /// matches before signing in must not lose them.
-  Future<void> _sync(LocalUserState state, SupporterProfile profile) async {
-    final server = remote;
-    if (server == null) return;
-    try {
-      await state.importReviews(await server.fetchMine());
-    } catch (_) {
-      // No signal, or the rows would not parse. The device keeps what it has;
-      // the next sign-in tries again.
+  Future<void> _sync(
+    LocalUserState state,
+    SupporterProfile? profile,
+    RemoteTakes server,
+    int generation,
+  ) async {
+    bool current() =>
+        mounted && generation == syncGeneration && server.isCurrent;
+    if (profile != null) {
+      if (profile.clubId != null) await state.changeClub(profile.clubId!);
+      // A kind that could not be read is not pushed either: without knowing
+      // what the server holds, a stale phone would overwrite a newer edit
+      // made somewhere else.
+      Future<void> reconcile<T>(
+        Future<List<T>> Function() fetch,
+        Future<int> Function(Iterable<T>) import,
+        Future<void> Function() push,
+      ) async {
+        if (!current()) return;
+        try {
+          final rows = await fetch();
+          if (!current()) return;
+          await import(rows);
+          if (current() && profile.hasClub) await push();
+        } catch (_) {}
+      }
+
+      await reconcile(
+        server.fetchMine,
+        state.importReviews,
+        () => server.publishAll(state.matchReviews.values.toList()),
+      );
+      await reconcile(
+        server.fetchMyMatchRatings,
+        state.importMatchRatings,
+        () => server.publishAllMatchRatings(state.matchRatings.values.toList()),
+      );
+      await reconcile(
+        server.fetchMyCoachReviews,
+        state.importCoachReviews,
+        () => server.publishAllCoachReviews(state.coachReviews.values.toList()),
+      );
+      await reconcile(
+        server.fetchMyPresidentReviews,
+        state.importPresidentReviews,
+        () => server.publishAllPresidentReviews(
+          state.presidentReviews.values.toList(),
+        ),
+      );
     }
-    if (profile.clubId != null) {
-      try {
-        await server.publishAll(state.matchReviews.values);
-      } catch (_) {}
-    }
-    try {
-      await server.refresh();
-    } catch (_) {}
+    if (current()) await server.refresh();
   }
 
   @override
   Widget build(BuildContext context) {
-    final app = MaterialApp(
+    // MaterialApp must stay at the same place in the tree for the whole
+    // lifetime of this State. Wrapping it in AppScope only after load
+    // remounts it; navigatorKey then reattaches the first-frame splash
+    // route, and GitHub Pages sits on "TRİBÜN HAZIRLANIYOR" forever
+    // even though the football data and the server have both arrived.
+    return MaterialApp(
       title: 'Jüri',
+      navigatorKey: navigatorKey,
+      initialRoute: '/',
       debugShowCheckedModeBanner: false,
       theme: JuriTheme.theme,
       locale: const Locale('tr'),
       supportedLocales: const [Locale('tr')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      // The layout is typographic and dense; honour the reader's text size
-      // setting but cap the multiplier so headline blocks and score cards
-      // stay inside their containers instead of overflowing.
-      builder: (context, child) => MediaQuery.withClampedTextScaling(
-        minScaleFactor: 1,
-        maxScaleFactor: 1.35,
-        child: child ?? const SizedBox.shrink(),
+      builder: (context, child) {
+        final page = child ?? const SizedBox.shrink();
+        if (repository == null || user == null) return page;
+        return AppScope(
+          repository: repository!,
+          user: user!,
+          accounts: accounts,
+          remote: remote,
+          community: community,
+          profiles: profiles,
+          child: page,
+        );
+      },
+      home: _LaunchHost(
+        loading: repository == null,
+        error: error,
+        onRetry: _load,
+        child: repository == null
+            ? null
+            : ListenableBuilder(
+                // remote belongs here too: a refresh that lands community
+                // scores or other supporters' takes has to repaint the
+                // screen showing them, and without this it waited for an
+                // unrelated rebuild.
+                listenable: Listenable.merge([user!, accounts, remote]),
+                builder: (context, _) => _route(),
+              ),
       ),
-      home: repository == null
-          ? Scaffold(body: Center(child: error ? _retry() : const _Splash()))
-          : ListenableBuilder(
-              // remote belongs here too: a refresh that lands community scores
-              // or other supporters' takes has to repaint the screen showing
-              // them, and without this it waited for an unrelated rebuild.
-              listenable: Listenable.merge([user!, accounts, remote]),
-              builder: (context, _) => _route(),
-            ),
     );
-    return repository == null
-        ? app
-        : AppScope(
-            repository: repository!,
-            user: user!,
-            accounts: accounts,
-            remote: remote,
-            child: app,
-          );
   }
 
-  Widget _retry() => EmptyView(
-    title: Tr.t('loadError'),
-    body: '',
-    action: FilledButton(onPressed: _load, child: Text(Tr.t('retry'))),
-  );
-
   Widget _route() {
+    _openLinkWhenReady();
     final gateway = accounts;
     // No server attached: the app is the local MVP, and a club is the only
     // identity there is.
@@ -176,12 +277,52 @@ class _JuriAppState extends State<JuriApp> {
     }
     // Hold the splash while a stored session is being restored, or a signed-in
     // reader would see the login screen flash past on every cold start.
-    if (gateway.restoring) return const Scaffold(body: Center(child: _Splash()));
-    if (!gateway.signedIn) return const AuthScreen();
+    if (gateway.restoring) {
+      return const Scaffold(body: Center(child: _Splash()));
+    }
+    if (!gateway.signedIn) {
+      return user!.clubId == null
+          ? const OnboardingScreen()
+          : MainNavigation(key: ValueKey(syncedProfileId));
+    }
     // An account without a club cannot post — the server's own insert policy
     // says so — so picking one is the first thing after signing up.
     if (!gateway.profile!.hasClub) return const OnboardingScreen();
-    return const MainNavigation();
+    return MainNavigation(key: ValueKey(syncedProfileId));
+  }
+}
+
+class _LaunchHost extends StatelessWidget {
+  final bool loading;
+  final bool error;
+  final VoidCallback onRetry;
+  final Widget? child;
+  const _LaunchHost({
+    required this.loading,
+    required this.error,
+    required this.onRetry,
+    this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return Scaffold(
+        body: Center(
+          child: error
+              ? EmptyView(
+                  title: Tr.t('loadError'),
+                  body: '',
+                  action: FilledButton(
+                    onPressed: onRetry,
+                    child: Text(Tr.t('retry')),
+                  ),
+                )
+              : const _Splash(),
+        ),
+      );
+    }
+    return child!;
   }
 }
 
@@ -202,14 +343,7 @@ class _Splash extends StatelessWidget {
       const SizedBox(height: 18),
       Eyebrow(Tr.t('loading')),
       const SizedBox(height: 24),
-      SizedBox(
-        width: 100,
-        child: LinearProgressIndicator(
-          color: JuriTheme.gold,
-          backgroundColor: JuriTheme.surface,
-          borderRadius: BorderRadius.circular(4),
-        ),
-      ),
+      const SizedBox(width: 100, child: BusyLine()),
     ],
   );
 }

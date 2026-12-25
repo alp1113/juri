@@ -32,7 +32,9 @@ String _boardValue(String id, double value) =>
     _isRate(id) ? formatScore(value, decimals: 2) : value.toInt().toString();
 
 String _boardUnit(String id) => switch (id) {
-  'goals' || 'contributions' || 'substituteImpact' => Tr.t('unitGoal'),
+  'goals' => Tr.t('unitGoal'),
+  'contributions' ||
+  'substituteImpact' => '${Tr.t('unitGoal')} + ${Tr.t('unitAssist')}',
   'assists' => Tr.t('unitAssist'),
   'yellows' => Tr.t('unitYellow'),
   'reds' => Tr.t('unitRed'),
@@ -90,7 +92,8 @@ class StatValue extends StatelessWidget {
       ),
       if (unit.isNotEmpty)
         Text(
-          unit.toUpperCase(),
+          // Dart upper-cases i to I; Turkish needs İ (ASİST, İLK 11).
+          unit.replaceAll('i', 'İ').toUpperCase(),
           style: const TextStyle(
             fontSize: 9,
             letterSpacing: 1.2,
